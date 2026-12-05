@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file. See [standa
 ### Features
 
 * **parâmetros:** ✨ adicionada declaração rápida de parâmetros ([af3ab87](https://github.com/eliangelap/uniface-syntax-extension/commit/af3ab87e702e941532eb20388a469d09e09cdb8d))
+* **variáveis:** ✨ diagnostica leituras anteriores à inicialização e considera direções de parâmetros em `call` e `activate`, além dos destinos de `selectdb` ([ba4eb2d](https://github.com/eliangelap/uniface-syntax-extension/commit/ba4eb2d), [5a05ea6](https://github.com/eliangelap/uniface-syntax-extension/commit/5a05ea6))
+* **Proc Functions:** ✨ documenta funções oficiais com links e indicadores para funções obsoletas ([615231e](https://github.com/eliangelap/uniface-syntax-extension/commit/615231e))
+* **statements:** ✨ atualiza a documentação e amplia o reconhecimento dos statements ([36e09a5](https://github.com/eliangelap/uniface-syntax-extension/commit/36e09a5))
+* **snippets:** ✨ permite configurar snippets personalizados e oferecê-los em qualquer parte de arquivos Uniface ([ba60986](https://github.com/eliangelap/uniface-syntax-extension/commit/ba60986), [5d27e8d](https://github.com/eliangelap/uniface-syntax-extension/commit/5d27e8d))
 
 
 ### Bug Fixes
@@ -22,6 +26,15 @@ All notable changes to this project will be documented in this file. See [standa
 * **parser:** 🐛 detecta variáveis interpoladas não declaradas ([7eb647c](https://github.com/eliangelap/uniface-syntax-extension/commit/7eb647ccfbd3190ee5710552624bd590148b539b))
 * **parser:** corrige comentários do PR 62 ([#63](https://github.com/eliangelap/uniface-syntax-extension/issues/63)) ([c9461e9](https://github.com/eliangelap/uniface-syntax-extension/commit/c9461e9aa84e960226d390d57890058ac8b009d3))
 * reconhecer escape percentual literal antes de interpolação ([74fda3e](https://github.com/eliangelap/uniface-syntax-extension/commit/74fda3e20cb9a272cddf510e45f15533293005bf))
+* **análise:** 🐛 reduz falsos positivos em parâmetros de extração aplicados a expressões numéricas e acessos a estruturas ([e160e5c](https://github.com/eliangelap/uniface-syntax-extension/commit/e160e5c))
+* **declarações:** 🐛 impede declarações rápidas duplicadas de variáveis e parâmetros, sem diferença de maiúsculas e minúsculas ([7b320f1](https://github.com/eliangelap/uniface-syntax-extension/commit/7b320f1))
+
+### Maintenance
+
+* **testes:** ✅ amplia os testes automatizados, executa testes em display virtual e gera relatórios de cobertura ([7b320f1](https://github.com/eliangelap/uniface-syntax-extension/commit/7b320f1))
+* **parser:** 🔧 simplifica padrões de reconhecimento e centraliza a sintaxe dos statements ([0e8fa6b](https://github.com/eliangelap/uniface-syntax-extension/commit/0e8fa6b), [a18328c](https://github.com/eliangelap/uniface-syntax-extension/commit/a18328c))
+* **identidade e runtime:** 🔧 preserva o identificador original do Marketplace, padroniza Node.js e mantém o nome visível Uniface Syntax ([9dd5294](https://github.com/eliangelap/uniface-syntax-extension/commit/9dd5294), [4466504](https://github.com/eliangelap/uniface-syntax-extension/commit/4466504))
+* **documentação e dependências:** 🔧 atualiza README e lockfile, substitui o VSCE legado pela dependência oficial local e mantém apenas arquivos necessários no VSIX.
 
 ## [2.0.0](https://github.com/eliangelap/uniface-syntax-extension/compare/v1.14.1...v2.0.0) (2026-09-13)
 

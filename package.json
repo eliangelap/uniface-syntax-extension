@@ -184,13 +184,13 @@
         "@typescript-eslint/parser": "^8.71.2",
         "@vscode/test-cli": "^0.0.15",
         "@vscode/test-electron": "^3.1.0",
+        "@vscode/vsce": "4.1.1",
         "esbuild": "^0.28.2",
         "eslint": "^10.13.0",
         "npm-run-all": "^4.1.5",
         "prettier": "^3.9.10",
         "standard-version": "^9.5.0",
-        "typescript": "^6.0.3",
-        "vsce": "^1.25.1"
+        "typescript": "^6.0.3"
     },
     "publisher": "eliangela",
     "author": {
@@ -217,6 +217,6 @@
     ],
     "allowScripts": {
         "esbuild@0.28.2": true,
-        "keytar@7.9.0": true
+        "@vscode/vsce-sign@2.1.1": true
     }
 }

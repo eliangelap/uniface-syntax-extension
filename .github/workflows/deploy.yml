@@ -22,7 +22,7 @@ jobs:
             - name: Set up Node.js
               uses: actions/setup-node@v5
               with:
-                  node-version: 24.14.0
+                  node-version: 24.22.1
                   cache: 'npm'
 
             - name: Validate release branch version
@@ -49,11 +49,8 @@ jobs:
             - name: Run tests in virtual display
               run: xvfb-run -a npm test
 
-            - name: Install VSCE globally
-              run: npm install -g @vscode/vsce
-
             - name: Package extension (.vsix)
-              run: vsce package
+              run: npm run create:release
 
             - name: Find generated .vsix file
               id: get_vsix
@@ -87,7 +84,7 @@ jobs:
             - name: Set up Node.js
               uses: actions/setup-node@v5
               with:
-                  node-version: 24.14.0
+                  node-version: 24.22.1
                   cache: 'npm'
 
             - name: Validate release branch version
@@ -115,11 +112,8 @@ jobs:
             - name: Run tests in virtual display
               run: xvfb-run -a npm test
 
-            - name: Install VSCE globally
-              run: npm install -g @vscode/vsce
-
             - name: Package extension (.vsix)
-              run: vsce package
+              run: npm run create:release
 
             - name: Find generated .vsix file
               id: get_vsix

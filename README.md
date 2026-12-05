@@ -1,4 +1,4 @@
-# Uniface Syntax Extension
+# Uniface Syntax
 
 A Visual Studio Code extension for Uniface and ProcScript files. It adds language support for `.uniface` and `.proc` files, plus editor tools for authoring, navigation, formatting, GOLD characters, code assistance, and diagnostics.
 
@@ -110,12 +110,16 @@ Supported sequences include `+;`, `+=`, `+!`, `+<`, `+>`, `+&`, `+|`, `+?`, and 
 - Visual Studio Code `^1.125.0`.
 - Node.js `24.22.1` for local development.
 
+## Install
+
+Install [Uniface Syntax from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=eliangela.uniface-sintax-extension).
+
 ## Development
 
 ```sh
 git clone https://github.com/eliangelap/uniface-syntax-extension.git
 cd uniface-syntax-extension
-npm install
+npm ci
 ```
 
 Open the project in VS Code and press `F5` to launch an Extension Development Host. You can also run:
@@ -134,6 +138,9 @@ code --extensionDevelopmentPath=.
 | `npm run watch`       | Watches TypeScript and esbuild changes.                              |
 | `npm run package`     | Creates a production bundle in `dist/`.                              |
 | `npm test`            | Compiles the project and runs the extension tests in a VS Code host. |
+| `npm run test:virtual` | Runs the VS Code tests with a virtual display.                       |
+| `npm run test:coverage` | Runs the virtual-display tests and writes coverage reports.          |
+| `npm run create:release` | Packages the extension as a VSIX with the local VSCE dependency.    |
 | `npm run release`     | Creates a version and changelog update with standard-version.        |
 
 Tests live next to the code they cover, inside `__test__` directories. For example, tests for `src/code/getDeclaredModulesList.use.case.ts` are located in `src/code/__test__/`.
@@ -145,7 +152,8 @@ Issues and pull requests are welcome. Before opening a pull request, run:
 ```sh
 npm run check-types
 npm run lint
-npm test
+npm run test:virtual
+npm run test:coverage
 ```
 
 ## License
