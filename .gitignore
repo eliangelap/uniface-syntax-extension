@@ -5,6 +5,7 @@ out/
 .vscode-test/
 coverage/
 .codex/
+.codex-workspace/
 
 uniface-sintax-extension-*
 
