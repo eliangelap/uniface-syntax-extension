@@ -54,7 +54,7 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
         const block: BlockCode = {
             text: '',
             startLine: 0,
-            lines: ['entry sample', 'case <REC_ASSINADO>', 'end'],
+            lines: ['entry sample', 'case <SAMPLE_STATUS>', 'end'],
         };
 
         const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(block, []);
@@ -66,7 +66,7 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
         const block: BlockCode = {
             text: '',
             startLine: 0,
-            lines: ['entry sample', '#include LIB_COAMO:G_VLD_ACTIVATE_CTX', 'end'],
+            lines: ['entry sample', '#include LIB_SAMPLE:VALIDATE_CONTEXT', 'end'],
         };
 
         const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(block, []);
@@ -92,8 +92,8 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                '#define DEF_CONTEXTO = $string("<$componentname>, <$trigger>")',
-                'message DEF_CONTEXTO',
+                '#define SAMPLE_CONTEXT = $string("<$componentname>, <$trigger>")',
+                'message SAMPLE_CONTEXT',
                 'end',
             ],
         };
@@ -109,7 +109,7 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'dsTexto: blockdata +',
+                'payload: blockdata +',
                 'variables',
                 '#define IGNORED_CONSTANT = 1',
                 'endvariables',
@@ -133,16 +133,16 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'call PL_ERRO_TRGMSG()',
-                'call PL_ERRO_TRGMSG',
-                'call MinhaFuncao(valor)',
+                'call reportErrorMessage()',
+                'call reportErrorMessage',
+                'call sampleFunction(value)',
                 'end',
             ],
         };
 
         const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(block, []);
 
-        assert.deepStrictEqual(usages.map((usage) => usage.name), ['valor']);
+        assert.deepStrictEqual(usages.map((usage) => usage.name), ['value']);
     });
 
     test('ignores function names in single-line if calls but analyzes their arguments', () => {
@@ -151,14 +151,14 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'if (v_tp_natop != 1 & p_tp_processo != 3) call pl_envia_email("Tipo inv\u00e1lido")',
+                'if (isValid != 1 & processType != 3) call sendNotice("Invalid input")',
                 'end',
             ],
         };
 
         const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(block, [
-            'v_tp_natop',
-            'p_tp_processo',
+            'isValid',
+            'processType',
         ]);
 
         assert.deepStrictEqual(usages, []);
@@ -166,9 +166,9 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
         const usagesWithUndeclaredArgument = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(
             {
                 ...block,
-                lines: ['entry sample', 'if (v_tp_natop = 1) CALL pl_envia_email(undeclaredValue)', 'end'],
+                lines: ['entry sample', 'if (isValid = 1) CALL sendNotice(undeclaredValue)', 'end'],
             },
-            ['v_tp_natop']
+            ['isValid']
         );
 
         assert.deepStrictEqual(usagesWithUndeclaredArgument.map((usage) => usage.name), [
@@ -183,8 +183,8 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             lines: [
                 'entry sample',
                 'if (v_in_achou)',
-                '    $t_ds_erro$ = "Valor total vendido no mÃªs %%p_vl_total para o funcionÃ¡rio %\\',
-                '        %%p_cd_funcio%%% excede o limite de 30% em relaÃ§Ã£o ao salÃ¡rio" ;;; comment',
+                '    $errorMessage$ = "Total %%itemCount for item %\\',
+                '        %%itemCode%%% exceeds the configured limit" ;;; comment',
                 'endif',
                 'end',
             ],
@@ -273,8 +273,8 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                '#include LIB_COAMO:PL_IN_CV_PRAZO_FINANC',
-                'if (!plInCvPrazoFinanc(cd_cndvenda.pfat_cefitem, undeclaredArgument))',
+                '#include LIB_SAMPLE:CHECK_DUE_DATE',
+                'if (!isDueDateValid(order.date, undeclaredArgument))',
                 'end',
             ],
         };
@@ -290,15 +290,15 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'if ($dbocc(pfat_cvvecto) <= 0)',
-                '    p_ds_erro = undeclaredValue',
+                'if ($dbocc(sampleEntity) <= 0)',
+                '    errorMessage = undeclaredValue',
                 'endif',
                 'end',
             ],
         };
 
         const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(block, [
-            'p_ds_erro',
+            'errorMessage',
         ]);
 
         assert.deepStrictEqual(usages.map((usage) => usage.name), ['undeclaredValue']);
@@ -310,15 +310,15 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'if ($curocc(pfat_cvvecto) <= 0)',
-                '    p_ds_erro = undeclaredValue',
+                'if ($curocc(sampleEntity) <= 0)',
+                '    errorMessage = undeclaredValue',
                 'endif',
                 'end',
             ],
         };
 
         const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(block, [
-            'p_ds_erro',
+            'errorMessage',
         ]);
 
         assert.deepStrictEqual(usages.map((usage) => usage.name), ['undeclaredValue']);
@@ -330,9 +330,9 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'clear/e "trec_recebase"',
-                'clear/all VARIAVEL',
-                'store/e/complete "trec_recebase"',
+                'clear/e "sampleEntity"',
+                'clear/all SAMPLE_VARIABLE',
+                'store/e/complete "sampleEntity"',
                 'store/E/COMPLETE undeclaredValue',
                 'end',
             ],
@@ -341,7 +341,7 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
         const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(block, []);
 
         assert.deepStrictEqual(usages.map((usage) => usage.name), [
-            'VARIAVEL',
+            'SAMPLE_VARIABLE',
             'undeclaredValue',
         ]);
     });
@@ -352,7 +352,7 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'vStcEntrada->codigoUnidade = pStcEntrada->payload->unidadeCoamo->codigo',
+                'inputData->unitCode = requestData->payload->item->code',
                 'end',
             ],
         };
@@ -360,12 +360,41 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
         const usageAnalyzer = new UndeclaredVariableUsageAnalyzer();
 
         assert.deepStrictEqual(
-            usageAnalyzer.getUndeclaredUsages(block, ['vStcEntrada', 'pStcEntrada']),
+            usageAnalyzer.getUndeclaredUsages(block, ['inputData', 'requestData']),
             []
         );
         assert.deepStrictEqual(
-            usageAnalyzer.getUndeclaredUsages(block, ['vStcEntrada']).map((usage) => usage.name),
-            ['pStcEntrada']
+            usageAnalyzer.getUndeclaredUsages(block, ['inputData']).map((usage) => usage.name),
+            ['requestData']
+        );
+    });
+
+    test('ignores extraction parameters from struct access chains while validating the root', () => {
+        const block: BlockCode = {
+            text: '',
+            startLine: 0,
+            lines: [
+                'entry sample',
+                'numericResult = outputData->value->amount[round, 6]',
+                'end',
+            ],
+        };
+        const usageAnalyzer = new UndeclaredVariableUsageAnalyzer();
+
+        assert.deepStrictEqual(
+            usageAnalyzer.getUndeclaredUsages(
+                block,
+                ['numericResult', 'outputData'],
+                [
+                    { name: 'numericResult', dataType: 'numeric', line: 0 },
+                    { name: 'outputData', dataType: 'struct', line: 0 },
+                ]
+            ),
+            []
+        );
+        assert.deepStrictEqual(
+            usageAnalyzer.getUndeclaredUsages(block, ['numericResult']).map((usage) => usage.name),
+            ['outputData']
         );
     });
 
@@ -375,20 +404,20 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'if ($status < 0 | ($number(vStcTemp->responseCode) != 200 & $number(vStcTemp->responseCode) != 201))',
-                '    $t_ds_erro$ = $concat("Código do erro ", vStcTemp->responseCode, " ", vStcTemp->restResponse, <DEF_CONTEXTO>)',
+                'if ($status < 0 | ($number(responseData->statusCode) != 200 & $number(responseData->statusCode) != 201))',
+                '    $errorText$ = $concat("Response code ", responseData->statusCode, " ", responseData->body, <SAMPLE_CONTEXT>)',
                 'endif',
                 'end',
             ],
         };
         const usageAnalyzer = new UndeclaredVariableUsageAnalyzer();
 
-        assert.deepStrictEqual(usageAnalyzer.getUndeclaredUsages(block, ['vStcTemp']), []);
+        assert.deepStrictEqual(usageAnalyzer.getUndeclaredUsages(block, ['responseData']), []);
         assert.deepStrictEqual(usageAnalyzer.getUndeclaredUsages(block, []).map((usage) => usage.name), [
-            'vStcTemp',
-            'vStcTemp',
-            'vStcTemp',
-            'vStcTemp',
+            'responseData',
+            'responseData',
+            'responseData',
+            'responseData',
         ]);
     });
 
@@ -410,22 +439,21 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'activate $instancename.atualizaStatusReceitaDigital(vStcEntrada, $t_ds_erro$)',
-                'activate vNmInstancia.alteraStatusReceitaPend(pStcEntrada, "", "")',
-                'activate "GPRDO012".OBTEM_FIELD_PK("GPRD_PRODUTO", vCdRegmapa)',
-                'activate vNmInstancia.outraOperation(argumentoNaoDeclarado)',
+                'activate $instancename.refreshSampleStatus(inputData, $errorMessage$)',
+                'activate instanceName.updateSampleStatus(inputData, "", "")',
+                'activate "SAMPLE_COMPONENT".GET_FIELD("SAMPLE_ENTITY", resultMapping)',
+                'activate instanceName.otherOperation(undeclaredArgument)',
                 'end',
             ],
         };
 
         const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(block, [
-            'vStcEntrada',
-            'vNmInstancia',
-            'pStcEntrada',
-            'vCdRegmapa',
+            'inputData',
+            'instanceName',
+            'resultMapping',
         ]);
 
-        assert.deepStrictEqual(usages.map((usage) => usage.name), ['argumentoNaoDeclarado']);
+        assert.deepStrictEqual(usages.map((usage) => usage.name), ['undeclaredArgument']);
     });
 
     test('ignores operation names in activate statements continued with %\\', () => {
@@ -434,18 +462,18 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'activate "GCADO018".APURA_INDCONVUND %\\ ;;;; continued command',
-                '    (v_cd_unpademb, v_cd_undpdose, argumentoNaoDeclarado, $t_ds_erro$)',
+                'activate "SAMPLE_COMPONENT".PROCESS_SAMPLE %\\ ;;;; continued command',
+                '    (firstValue, secondValue, undeclaredArgument, $errorMessage$)',
                 'end',
             ],
         };
 
         const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(block, [
-            'v_cd_unpademb',
-            'v_cd_undpdose',
+            'firstValue',
+            'secondValue',
         ]);
 
-        assert.deepStrictEqual(usages.map((usage) => usage.name), ['argumentoNaoDeclarado']);
+        assert.deepStrictEqual(usages.map((usage) => usage.name), ['undeclaredArgument']);
     });
 
     test('ignores string arguments after an interpolation ending in %%% across continuation lines', () => {
@@ -454,14 +482,14 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'activate "gpeso050".OBTEM_FIELD_PK_SERRO("gpes_unidade", "cd_unidade=%%cd_unidade.trec_recebase_s2%%%%", %\\',
-                '    "ds_abrevund", "", vNomeUnidadeAbr, $t_ds_erro$)',
+                'activate "SAMPLE_COMPONENT".GET_FIELD("SAMPLE_ENTITY", "field=%%field.sampleEntity%%%%", %\\',
+                '    "fieldLabel", "", fieldLabel, $errorMessage$)',
                 'end',
             ],
         };
 
         const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(block, [
-            'vNomeUnidadeAbr',
+            'fieldLabel',
         ]);
 
         assert.deepStrictEqual(usages, []);
@@ -473,16 +501,16 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'v_st_retorno->NR_TELEFONE = "(%%$item("CD_DDD", v_ls_retorno)%%%)%%$item("NR_FONE", v_ls_retorno)%%%"',
+                'resultData->output = "(%%$item("FIELD_ONE", itemData)%%%)%%$item("FIELD_TWO", itemData)%%%"',
                 'end',
             ],
         };
         const usageAnalyzer = new UndeclaredVariableUsageAnalyzer();
 
-        assert.deepStrictEqual(usageAnalyzer.getUndeclaredUsages(block, ['v_st_retorno', 'v_ls_retorno']), []);
+        assert.deepStrictEqual(usageAnalyzer.getUndeclaredUsages(block, ['resultData', 'itemData']), []);
         assert.deepStrictEqual(
-            usageAnalyzer.getUndeclaredUsages(block, ['v_st_retorno']).map((usage) => usage.name),
-            ['v_ls_retorno', 'v_ls_retorno']
+            usageAnalyzer.getUndeclaredUsages(block, ['resultData']).map((usage) => usage.name),
+            ['itemData', 'itemData']
         );
     });
 
@@ -509,19 +537,19 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'cd_unidade.trec_contrrec = vCdUnidade',
-                'cd_unidade.trec_recebase/init = vCdUnidade',
-                'cd_unidade.trec_recebase/INIT = vCdUnidade',
-                'cd_produto.trec_produto = variavelNaoDeclarada',
+                'fieldOne.sampleEntity = entityValue',
+                'fieldOne.sampleEntity/init = entityValue',
+                'fieldOne.sampleEntity/INIT = entityValue',
+                'fieldTwo.sampleEntity = undeclaredValue',
                 'end',
             ],
         };
 
         const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(block, [
-            'vCdUnidade',
+            'entityValue',
         ]);
 
-        assert.deepStrictEqual(usages.map((usage) => usage.name), ['variavelNaoDeclarada']);
+        assert.deepStrictEqual(usages.map((usage) => usage.name), ['undeclaredValue']);
     });
 
     test('ignores function calls while validating other identifiers', () => {
@@ -553,10 +581,10 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'selectdb nm_cultrecagr, %\\',
-                '    ds_cultrecagr %\\',
-                '    from "gprd_cultura_s1" %\\',
-                '    u_where cd_cultura.gprd_cultura_s1 = undeclaredCondition %\\',
+                'selectdb fieldOne, %\\',
+                '    fieldTwo %\\',
+                '    from "SAMPLE_TABLE" %\\',
+                '    u_where keyField.SAMPLE_TABLE = undeclaredCondition %\\',
                 '    to undeclaredDestination',
                 'end',
             ],
@@ -606,10 +634,10 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'compare/previous (cd_undrecei, tp_receita, nr_receita) from "trec_recpfitem_s1"',
-                'COMPARE / NEXT (cd_undrecei, tp_receita, nr_receita) FROM "trec_recpfitem_s1"',
-                'compare/previous (cd_uf, cd_regiao)',
-                'COMPARE / NEXT (cd_uf, cd_regiao)',
+                'compare/previous (fieldOne, fieldTwo, fieldThree) from "sampleEntity"',
+                'COMPARE / NEXT (fieldOne, fieldTwo, fieldThree) FROM "sampleEntity"',
+                'compare/previous (fieldFour, fieldFive)',
+                'COMPARE / NEXT (fieldFour, fieldFive)',
                 'undeclaredValue = 1',
                 'end',
             ],
@@ -691,16 +719,40 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
         assert.deepStrictEqual(usages, []);
     });
 
+    test('ignores extraction parameters applied to numeric arithmetic expressions', () => {
+        const block: BlockCode = {
+            text: '',
+            startLine: 0,
+            lines: [
+                'entry sample',
+                'v_nr_perc = ((v_nr_atual / v_nr_total) * 100)[round]',
+                'end',
+            ],
+        };
+
+        const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(
+            block,
+            ['v_nr_perc', 'v_nr_atual', 'v_nr_total'],
+            [
+                { name: 'v_nr_perc', dataType: 'numeric', line: 0 },
+                { name: 'v_nr_atual', dataType: 'numeric', line: 0 },
+                { name: 'v_nr_total', dataType: 'numeric', line: 0 },
+            ]
+        );
+
+        assert.deepStrictEqual(usages, []);
+    });
+
     test('accepts extraction parameters for qualified entity fields', () => {
         const block: BlockCode = {
             text: '',
             startLine: 0,
             lines: [
                 'entry sample',
-                'qt_aplicacao.trec_receitem = qt_aplicacao.trec_receitem[round, 2]',
-                'dt_receita.trec_receitem = dt_receita.trec_receitem[D]',
-                'hr_receita.trec_receitem = hr_receita.trec_receitem[N]',
-                'dh_receita.trec_receitem = dh_receita.trec_receitem[clock]',
+                'numericValue.sampleEntity = numericValue.sampleEntity[round, 2]',
+                'dateValue.sampleEntity = dateValue.sampleEntity[D]',
+                'timeValue.sampleEntity = timeValue.sampleEntity[N]',
+                'datetimeValue.sampleEntity = datetimeValue.sampleEntity[clock]',
                 'end',
             ],
         };
@@ -716,14 +768,14 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry sample',
-                'v_ds_unpadapl = ds_unipadose.trec_receitem[$result + 1]',
-                'v_ds_unpadapl = ds_unipadose.trec_receitem[variableInsideParameter + 1]',
+                'resultValue = sampleField.sampleEntity[$result + 1]',
+                'resultValue = sampleField.sampleEntity[variableInsideParameter + 1]',
                 'end',
             ],
         };
 
         const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(block, [
-            'v_ds_unpadapl',
+            'resultValue',
         ]);
 
         assert.deepStrictEqual(usages, []);

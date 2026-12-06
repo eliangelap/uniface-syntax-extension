@@ -12,6 +12,15 @@ suite('ProcCodeSanitizer', () => {
         assert.match(sanitized, /data->/);
     });
 
+    test('masks extraction parameters from struct access chains while preserving the root', () => {
+        const code = 'numericResult = outputData->value->amount[round, 6]';
+        const sanitized = new ProcCodeSanitizer().sanitize(code);
+
+        assert.strictEqual(sanitized.length, code.length);
+        assert.match(sanitized, /outputData/);
+        assert.doesNotMatch(sanitized.slice(sanitized.indexOf('outputData')), /value|amount|round/);
+    });
+
     test('masks a string continued with %\\ until its closing delimiter on the next line', () => {
         const lines = [
             'value = "first line %\\',
@@ -36,27 +45,27 @@ suite('ProcCodeSanitizer', () => {
     });
 
     test('closes strings after a Uniface variable interpolation ending in %%%', () => {
-        const code = 'message "%%vDsVariavel%%%" undeclaredVariable';
+        const code = 'message "%%sampleValue%%%" undeclaredVariable';
         const sanitized = new ProcCodeSanitizer().sanitize(code);
 
         assert.strictEqual(sanitized.length, code.length);
-        assert.doesNotMatch(sanitized, /vDsVariavel/);
+        assert.doesNotMatch(sanitized, /sampleValue/);
         assert.match(sanitized, /undeclaredVariable/);
     });
 
     test('preserves code in interpolated procfunctions while masking their string arguments', () => {
         const code =
-            'v_st_retorno->NR_TELEFONE = "(%%$item("CD_DDD", v_ls_retorno)%%%)"';
+            'resultData->output = "(%%$item("FIELD_ONE", itemData)%%%)"';
         const sanitized = new ProcCodeSanitizer().sanitize(code);
 
         assert.strictEqual(sanitized.length, code.length);
-        assert.doesNotMatch(sanitized, /CD_DDD/);
-        assert.match(sanitized, /v_ls_retorno/);
+        assert.doesNotMatch(sanitized, /FIELD_ONE/);
+        assert.match(sanitized, /itemData/);
     });
 
     test('keeps a closing quote after an interpolation ending in %%% before a continuation', () => {
         const lines = [
-            'message "%%vDsVariavel%%%%", %\\',
+            'message "%%sampleValue%%%%", %\\',
             '    "stringArgument", undeclaredVariable',
         ];
         const sanitizedLines = new ProcCodeSanitizer().sanitizeLines(lines);

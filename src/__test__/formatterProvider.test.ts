@@ -43,9 +43,9 @@ suite('UnifaceFormatterProvider', () => {
             content: [
                 'entry valid',
                 'dsTexto: blockdata +',
-                '  Prezado(s), #NM_PESSOA#',
+                '  Sample text, #SAMPLE_TOKEN#',
                 '',
-                '      Mensagem automática',
+                '      Preserved block content',
                 '    +',
                 'value = 1',
                 'end',
@@ -64,9 +64,9 @@ suite('UnifaceFormatterProvider', () => {
             [
                 'entry valid',
                 '\tdsTexto: blockdata +',
-                '  Prezado(s), #NM_PESSOA#',
+                '  Sample text, #SAMPLE_TOKEN#',
                 '',
-                '      Mensagem automática',
+                '      Preserved block content',
                 '    +',
                 '\tvalue = 1',
                 'end',
@@ -157,13 +157,13 @@ suite('UnifaceFormatterProvider', () => {
         const document = await vscode.workspace.openTextDocument({
             content: [
                 'entry valid',
-                'selectcase vStReceita',
-                'case <REC_PENDENTE>',
-                'pStcSaida->statusReceita = <TIPO_CONSULTA_PENDENTES>',
-                'case <REC_ASSINADO>, <REC_FINALIZADO>',
-                'pStcSaida->statusReceita = <TIPO_CONSULTA_ASSINADAS>',
+                'selectcase currentStatus',
+                'case <STATUS_PENDING>',
+                'outputData->status = <STATUS_PENDING>',
+                'case <STATUS_APPROVED>, <STATUS_FINAL>',
+                'outputData->status = <STATUS_APPROVED>',
                 'elsecase',
-                'pStcSaida->statusReceita = <TIPO_CONSULTA_CANCELADAS>',
+                'outputData->status = <STATUS_CANCELLED>',
                 'endselectcase',
                 'end',
             ].join('\n'),
@@ -180,13 +180,13 @@ suite('UnifaceFormatterProvider', () => {
             edits?.[0].newText,
             [
                 'entry valid',
-                '\tselectcase vStReceita',
-                '\t\tcase <REC_PENDENTE>',
-                '\t\t\tpStcSaida->statusReceita = <TIPO_CONSULTA_PENDENTES>',
-                '\t\tcase <REC_ASSINADO>, <REC_FINALIZADO>',
-                '\t\t\tpStcSaida->statusReceita = <TIPO_CONSULTA_ASSINADAS>',
+                '\tselectcase currentStatus',
+                '\t\tcase <STATUS_PENDING>',
+                '\t\t\toutputData->status = <STATUS_PENDING>',
+                '\t\tcase <STATUS_APPROVED>, <STATUS_FINAL>',
+                '\t\t\toutputData->status = <STATUS_APPROVED>',
                 '\t\telsecase',
-                '\t\t\tpStcSaida->statusReceita = <TIPO_CONSULTA_CANCELADAS>',
+                '\t\t\toutputData->status = <STATUS_CANCELLED>',
                 '\tendselectcase',
                 'end',
             ].join('\n')
@@ -287,6 +287,42 @@ suite('UnifaceFormatterProvider', () => {
                 '\tafterValue = 3',
                 'end',
             ].join('\n')
+        );
+    });
+
+    test('collapses consecutive blank lines and preserves define directives at zero indentation', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            content: ['#define FLAG', '', '', 'entry valid', 'value = 1', 'end'].join('\n'),
+            language: 'uniface',
+        });
+
+        const edits = await formatterProvider().provideDocumentFormattingEdits(
+            document,
+            { insertSpaces: true, tabSize: 4 },
+            cancellationToken
+        );
+
+        assert.strictEqual(
+            edits?.[0].newText,
+            ['#define FLAG', '', 'entry valid', '\tvalue = 1', 'end'].join('\n')
+        );
+    });
+
+    test('indents continuation lines one level beyond their statement', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            content: ['entry valid', 'value = $concat(first, %\\', 'second)', 'end'].join('\n'),
+            language: 'uniface',
+        });
+
+        const edits = await formatterProvider().provideDocumentFormattingEdits(
+            document,
+            { insertSpaces: true, tabSize: 4 },
+            cancellationToken
+        );
+
+        assert.strictEqual(
+            edits?.[0].newText,
+            ['entry valid', '\tvalue = $concat(first, %\\', '\t\tsecond)', 'end'].join('\n')
         );
     });
 });

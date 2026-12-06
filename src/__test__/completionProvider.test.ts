@@ -18,6 +18,8 @@ suite('CompletionItemProvider', () => {
 
         assert.ok(callCompletion);
         assert.strictEqual(callCompletion.kind, vscode.CompletionItemKind.Keyword);
+        const documentation = callCompletion.documentation as vscode.MarkdownString;
+        assert.ok(documentation.value.includes('Official documentation'));
     });
 
     test('lists snippets outside any block', async () => {
@@ -101,6 +103,23 @@ suite('CompletionItemProvider', () => {
         assert.ok(aboutCompletion);
         assert.strictEqual(aboutCompletion.insertText, '$about');
         assert.deepStrictEqual(aboutCompletion.range, new vscode.Range(1, 4, 1, 7));
+    });
+
+    test('marks deprecated Proc Functions in completion items', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            content: 'entry sampleEntry\n    $form\nend\n',
+            language: 'uniface',
+        });
+
+        const completions = new CompletionItemProvider().provideCompletionItems(
+            document,
+            new vscode.Position(1, 9)
+        ) as vscode.CompletionItem[];
+        const formdbCompletion = completions.find((completion) => completion.label === '$formdb');
+
+        assert.ok(formdbCompletion);
+        assert.deepStrictEqual(formdbCompletion.tags, [vscode.CompletionItemTag.Deprecated]);
+        assert.strictEqual(formdbCompletion.detail, 'Deprecated');
     });
 
     test('does not list proc functions outside their cursor context', async () => {

@@ -3,6 +3,9 @@ dist/
 out/
 .vscode/
 .vscode-test/
+coverage/
+.codex/
+.codex-workspace/
 
 uniface-sintax-extension-*
 
