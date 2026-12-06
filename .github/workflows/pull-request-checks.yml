@@ -1,0 +1,57 @@
+name: Pull Request Checks
+
+on:
+    pull_request:
+        branches: [main]
+        types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+    contents: read
+
+jobs:
+    unit-tests:
+        name: Unit tests
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v5
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v5
+              with:
+                  node-version: 24.22.1
+                  cache: npm
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Compile tests and extension
+              run: |
+                  npm run compile-tests
+                  npm run check-types
+                  node esbuild.js
+
+            - name: Install virtual display server
+              run: sudo apt-get update && sudo apt-get install --yes xvfb
+
+            - name: Run unit tests
+              run: xvfb-run -a ./node_modules/.bin/vscode-test --config .vscode-test.virtual.mjs
+
+    lint:
+        name: Lint
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v5
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v5
+              with:
+                  node-version: 24.22.1
+                  cache: npm
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Run lint
+              run: npm run lint
