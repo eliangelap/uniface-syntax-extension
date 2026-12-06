@@ -29,6 +29,12 @@ interface InvocationEffect extends VariableAssignment {
     read: boolean;
     write: boolean;
     writeLine: number;
+    writeStart: number;
+}
+
+interface InvocationConsumption {
+    closed: boolean;
+    nextOffset: number;
 }
 
 interface InvocationArgument {
@@ -38,6 +44,7 @@ interface InvocationArgument {
 
 interface PendingInvocation {
     name: string;
+    library?: string;
     kind: 'call' | 'activate';
     arguments: InvocationArgument[];
     depth: number;
@@ -122,6 +129,7 @@ export class VariableUsageAnalyzer {
             );
             const tokenRegex = /\b[A-Za-z_]\w*\b/g;
             let token: RegExpExecArray | null;
+            const readEvents: VariableRead[] = [];
             while ((token = tokenRegex.exec(code)) !== null) {
                 const declaredName = declaredByName.get(token[0].toLowerCase());
                 const tokenStart = token.index;
@@ -131,37 +139,46 @@ export class VariableUsageAnalyzer {
                     !writeTargets.some((target) => tokenStart === target.start) &&
                     invocationEffect?.read !== false
                 ) {
-                    this.addRead(
-                        declaredName,
-                        lineIndex,
-                        tokenStart,
-                        initializedVariables,
-                        readVariables,
-                        uninitializedReads
-                    );
+                    readEvents.push({ name: declaredName, line: lineIndex, start: tokenStart });
                 }
             }
 
             for (const variable of interpolatedVariables[lineIndex]) {
                 const declaredName = declaredByName.get(variable.name.toLowerCase());
                 if (declaredName) {
-                    this.addRead(
-                        declaredName,
-                        lineIndex,
-                        variable.start,
-                        initializedVariables,
-                        readVariables,
-                        uninitializedReads
-                    );
+                    readEvents.push({ name: declaredName, line: lineIndex, start: variable.start });
                 }
+            }
+
+            readEvents.sort((first, second) => first.start - second.start);
+            const invocationWrites = invocationWritesByLine.get(lineIndex) ?? [];
+            let nextInvocationWrite = 0;
+            for (const event of readEvents) {
+                while (
+                    invocationWrites[nextInvocationWrite] &&
+                    invocationWrites[nextInvocationWrite].writeStart < event.start
+                ) {
+                    initializedVariables.add(invocationWrites[nextInvocationWrite].name);
+                    nextInvocationWrite++;
+                }
+
+                this.addRead(
+                    event.name,
+                    event.line,
+                    event.start,
+                    initializedVariables,
+                    readVariables,
+                    uninitializedReads
+                );
             }
 
             for (const target of writeTargets) {
                 initializedVariables.add(target.name);
             }
 
-            for (const effect of invocationWritesByLine.get(lineIndex) ?? []) {
-                initializedVariables.add(effect.name);
+            while (nextInvocationWrite < invocationWrites.length) {
+                initializedVariables.add(invocationWrites[nextInvocationWrite].name);
+                nextInvocationWrite++;
             }
         }
 
@@ -214,46 +231,40 @@ export class VariableUsageAnalyzer {
             const scanResult = getCodeOutsideStringsAndComments(blockLines[line], scannerState);
             scannerState = getNextCodeScannerState(blockLines[line], scanResult.state);
             const code = scanResult.code;
+            let offset = 0;
 
-            if (!invocation) {
-                const start = this.getInvocationStart(code);
-                if (!start) {
-                    continue;
+            while (offset < code.length) {
+                if (invocation) {
+                    const consumption = this.consumeInvocationCode(
+                        code,
+                        line,
+                        offset,
+                        invocation,
+                        declaredByName,
+                        callableSignatures,
+                        effects
+                    );
+                    offset = consumption.nextOffset;
+                    if (consumption.closed) {
+                        invocation = undefined;
+                        continue;
+                    }
+
+                    break;
                 }
 
+                const start = this.getInvocationStart(code, offset);
+                if (!start) {
+                    break;
+                }
                 invocation = {
                     name: start.name,
+                    library: start.library,
                     kind: start.kind,
                     arguments: [{ text: '', positions: [] }],
                     depth: 0,
                 };
-                const isClosed = this.consumeInvocationCode(
-                    code.slice(start.argumentsStart),
-                    line,
-                    start.argumentsStart,
-                    invocation,
-                    declaredByName,
-                    callableSignatures,
-                    effects
-                );
-                if (isClosed) {
-                    invocation = undefined;
-                }
-                continue;
-            }
-
-            const isClosed = this.consumeInvocationCode(
-                code,
-                line,
-                0,
-                invocation,
-                declaredByName,
-                callableSignatures,
-                effects
-            );
-
-            if (isClosed) {
-                invocation = undefined;
+                offset = start.argumentsStart;
             }
         }
 
@@ -261,26 +272,41 @@ export class VariableUsageAnalyzer {
     }
 
     private getInvocationStart(
-        code: string
-    ): { kind: 'call' | 'activate'; name: string; argumentsStart: number } | undefined {
-        const call = /\bcall\s+([A-Za-z_]\w*)\s*\(/i.exec(code);
-        const activate = /\bactivate(?:\s*\/[A-Za-z_]\w*)*\s+.*?\.\s*([A-Za-z_]\w*)\s*\(/i.exec(code);
-        const match = [
-            call && { kind: 'call' as const, match: call },
-            activate && { kind: 'activate' as const, match: activate },
-        ]
-            .filter((candidate): candidate is { kind: 'call' | 'activate'; match: RegExpExecArray } =>
-                Boolean(candidate)
-            )
-            .sort((first, second) => first.match.index - second.match.index)[0];
+        code: string,
+        searchFrom: number
+    ): {
+        kind: 'call' | 'activate';
+        name: string;
+        library?: string;
+        argumentsStart: number;
+    } | undefined {
+        const codeToSearch = code.slice(searchFrom);
+        const call = /\bcall\s+(?:([A-Za-z_]\w*)::)?([A-Za-z_]\w*)\s*\(/i.exec(codeToSearch);
+        const activate = /\bactivate(?:\s*\/[A-Za-z_]\w*)*\s+.*?\.\s*([A-Za-z_]\w*)\s*\(/i.exec(codeToSearch);
+        const candidates: Array<{
+            kind: 'call' | 'activate';
+            match: RegExpExecArray;
+            name: string;
+            library?: string;
+        }> = [];
+        if (call) {
+            candidates.push({ kind: 'call', match: call, library: call[1], name: call[2] });
+        }
+        if (activate) {
+            candidates.push({ kind: 'activate', match: activate, name: activate[1] });
+        }
+
+        const match = candidates.sort((first, second) => first.match.index - second.match.index)[0];
         if (!match) {
             return undefined;
         }
 
         return {
             kind: match.kind,
-            name: match.match[1],
-            argumentsStart: match.match.index + match.match[0].lastIndexOf('(') + 1,
+            name: match.name,
+            library: match.library,
+            argumentsStart:
+                searchFrom + match.match.index + match.match[0].lastIndexOf('(') + 1,
         };
     }
 
@@ -292,8 +318,8 @@ export class VariableUsageAnalyzer {
         declaredByName: ReadonlyMap<string, string>,
         callableSignatures: CallableSignatures,
         effects: InvocationEffect[]
-    ): boolean {
-        for (let index = 0; index < code.length; index++) {
+    ): InvocationConsumption {
+        for (let index = start; index < code.length; index++) {
             if (code[index] === '%' && code[index + 1] === '\\') {
                 index++;
                 continue;
@@ -303,8 +329,15 @@ export class VariableUsageAnalyzer {
             if (code[index] === '(') {
                 invocation.depth++;
             } else if (code[index] === ')' && invocation.depth === 0) {
-                this.addInvocationEffects(invocation, line, declaredByName, callableSignatures, effects);
-                return true;
+                this.addInvocationEffects(
+                    invocation,
+                    line,
+                    index,
+                    declaredByName,
+                    callableSignatures,
+                    effects
+                );
+                return { closed: true, nextOffset: index + 1 };
             } else if (code[index] === ')') {
                 invocation.depth--;
             } else if (code[index] === ',' && invocation.depth === 0) {
@@ -313,23 +346,27 @@ export class VariableUsageAnalyzer {
             }
 
             argument.text += code[index];
-            argument.positions.push({ line, start: start + index });
+            argument.positions.push({ line, start: index });
         }
 
-        return false;
+        return { closed: false, nextOffset: code.length };
     }
 
     private addInvocationEffects(
         invocation: PendingInvocation,
         writeLine: number,
+        writeStart: number,
         declaredByName: ReadonlyMap<string, string>,
         callableSignatures: CallableSignatures,
         effects: InvocationEffect[]
     ): void {
+        const signatureName = invocation.library
+            ? `${invocation.library}::${invocation.name}`.toLowerCase()
+            : invocation.name.toLowerCase();
         const directions =
             invocation.kind === 'call'
-                ? callableSignatures.calls.get(invocation.name.toLowerCase())
-                : callableSignatures.activations.get(invocation.name.toLowerCase());
+                ? callableSignatures.calls.get(signatureName)
+                : callableSignatures.activations.get(signatureName);
 
         for (const [index, argument] of invocation.arguments.entries()) {
             const nameMatch = /^\s*([A-Za-z_]\w*)\s*$/.exec(argument.text);
@@ -343,14 +380,15 @@ export class VariableUsageAnalyzer {
                 continue;
             }
 
-            const direction = directions ? (directions[index] ?? 'in') : 'out';
+            const direction = directions?.[index];
             effects.push({
                 name,
                 start: position.start,
                 line: position.line,
                 read: direction !== 'out',
-                write: direction !== 'in',
+                write: direction === 'out' || direction === 'inout',
                 writeLine,
+                writeStart,
             });
         }
     }

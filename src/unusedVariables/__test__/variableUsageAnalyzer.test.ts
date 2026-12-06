@@ -1,6 +1,6 @@
 import * as assert from 'node:assert';
 import { DeclaredVariable } from '../../code/getVariablesFromBlock.use.case';
-import { VariableUsageAnalyzer } from '../variableUsageAnalyzer';
+import { CallableSignatures, VariableUsageAnalyzer } from '../variableUsageAnalyzer';
 
 suite('VariableUsageAnalyzer', () => {
     const variables: DeclaredVariable[] = [
@@ -186,17 +186,18 @@ suite('VariableUsageAnalyzer', () => {
         assert.deepStrictEqual([...usage.readVariables], ['vCalculo']);
     });
 
-    test('assumes external calls and activations initialize simple arguments', () => {
+    test('treats external calls and activations with unknown signatures as reads without writes', () => {
+        const blockLines = [
+            'variables',
+            'numeric fromCall, fromActivate',
+            'endvariables',
+            'call rotinaExterna(%\\',
+            '    fromCall)',
+            'activate "COMPONENTE".operacaoExterna(fromActivate)',
+            'message/info fromCall, fromActivate',
+        ];
         const usage = new VariableUsageAnalyzer().getUsageSummary(
-            [
-                'variables',
-                'numeric fromCall, fromActivate',
-                'endvariables',
-                'call rotinaExterna(%\\',
-                '    fromCall)',
-                'activate "COMPONENTE".operacaoExterna(fromActivate)',
-                'message/info fromCall, fromActivate',
-            ],
+            blockLines,
             [
                 { name: 'fromCall', dataType: 'numeric', line: 1 },
                 { name: 'fromActivate', dataType: 'numeric', line: 1 },
@@ -204,7 +205,55 @@ suite('VariableUsageAnalyzer', () => {
         );
 
         assert.deepStrictEqual([...usage.readVariables].sort(), ['fromActivate', 'fromCall']);
-        assert.deepStrictEqual(usage.uninitializedReads, []);
+        assert.deepStrictEqual(usage.initializedVariables, new Set());
+        assert.deepStrictEqual(usage.uninitializedReads, [
+            { name: 'fromCall', line: 4, start: blockLines[4].indexOf('fromCall') },
+            { name: 'fromActivate', line: 5, start: blockLines[5].indexOf('fromActivate') },
+        ]);
+    });
+
+    test('treats an ambiguous local call signature as a read without a write', () => {
+        const analyzer = new VariableUsageAnalyzer();
+        const signatures = analyzer.getCallableSignatures([
+            {
+                lines: ['entry processValue'],
+                parameters: [{ name: 'inputValue', dataType: 'numeric', line: 1, direction: 'in' }],
+            },
+            {
+                lines: ['entry processValue'],
+                parameters: [{ name: 'outputValue', dataType: 'numeric', line: 1, direction: 'out' }],
+            },
+        ]);
+        const usage = analyzer.getUsageSummary(
+            ['variables', 'numeric value', 'endvariables', 'call processValue(value)'],
+            [{ name: 'value', dataType: 'numeric', line: 1 }],
+            signatures
+        );
+
+        assert.deepStrictEqual([...usage.readVariables], ['value']);
+        assert.deepStrictEqual(usage.initializedVariables, new Set());
+        assert.deepStrictEqual(usage.uninitializedReads, [
+            { name: 'value', line: 3, start: 'call processValue(value)'.lastIndexOf('value') },
+        ]);
+    });
+
+    test('treats an argument without a matching parameter direction conservatively', () => {
+        const analyzer = new VariableUsageAnalyzer();
+        const signatures = analyzer.getCallableSignatures([
+            { lines: ['entry noParameters'], parameters: [] },
+        ]);
+        const callLine = 'call noParameters(value)';
+        const usage = analyzer.getUsageSummary(
+            ['variables', 'numeric value', 'endvariables', callLine],
+            [{ name: 'value', dataType: 'numeric', line: 1 }],
+            signatures
+        );
+
+        assert.deepStrictEqual([...usage.readVariables], ['value']);
+        assert.deepStrictEqual(usage.initializedVariables, new Set());
+        assert.deepStrictEqual(usage.uninitializedReads, [
+            { name: 'value', line: 3, start: callLine.lastIndexOf('value') },
+        ]);
     });
 
     test('uses local operation parameter directions for activate', () => {
@@ -227,6 +276,189 @@ suite('VariableUsageAnalyzer', () => {
         );
 
         assert.deepStrictEqual(usage.uninitializedReads, [{ name: 'vCalculo', line: 3, start: 30 }]);
+    });
+
+    test('processes call and activate invocations on one line in source order', () => {
+        const analyzer = new VariableUsageAnalyzer();
+        const signatures = analyzer.getCallableSignatures([
+            {
+                lines: ['entry setWithCall'],
+                parameters: [{ name: 'outputValue', dataType: 'numeric', line: 1, direction: 'out' }],
+            },
+            {
+                lines: ['operation readWithActivate'],
+                parameters: [{ name: 'inputValue', dataType: 'numeric', line: 1, direction: 'in' }],
+            },
+            {
+                lines: ['entry readWithCall'],
+                parameters: [{ name: 'inputValue', dataType: 'numeric', line: 1, direction: 'in' }],
+            },
+            {
+                lines: ['operation setWithActivate'],
+                parameters: [{ name: 'outputValue', dataType: 'numeric', line: 1, direction: 'out' }],
+            },
+        ]);
+        const value = [{ name: 'value', dataType: 'numeric', line: 1 }];
+        const setBeforeRead =
+            'call setWithCall(value) activate "COMPONENT".readWithActivate(value) call readWithCall(value) activate "COMPONENT".setWithActivate(value)';
+        const initializedUsage = analyzer.getUsageSummary(
+            ['variables', 'numeric value', 'endvariables', setBeforeRead],
+            value,
+            signatures
+        );
+        const readBeforeSet = 'activate "COMPONENT".readWithActivate(value) call setWithCall(value)';
+        const uninitializedUsage = analyzer.getUsageSummary(
+            ['variables', 'numeric value', 'endvariables', readBeforeSet],
+            value,
+            signatures
+        );
+
+        assert.deepStrictEqual([...initializedUsage.readVariables], ['value']);
+        assert.deepStrictEqual(initializedUsage.initializedVariables, new Set(['value']));
+        assert.deepStrictEqual(initializedUsage.uninitializedReads, []);
+        assert.deepStrictEqual(uninitializedUsage.initializedVariables, new Set(['value']));
+        assert.deepStrictEqual(uninitializedUsage.uninitializedReads, [
+            { name: 'value', line: 3, start: readBeforeSet.indexOf('value') },
+        ]);
+    });
+
+    test('preserves call write order around interpolated reads on the same line', () => {
+        const analyzer = new VariableUsageAnalyzer();
+        const signatures = analyzer.getCallableSignatures([
+            {
+                lines: ['entry setValue'],
+                parameters: [{ name: 'outputValue', dataType: 'numeric', line: 1, direction: 'out' }],
+            },
+        ]);
+        const readBeforeCall = 'message "%%value%%%" call setValue(value) message "done"';
+        const readAfterCall = 'call setValue(value) message "%%value%%%"';
+        const declaredVariables = [{ name: 'value', dataType: 'numeric', line: 1 }];
+        const readBeforeCallUsage = analyzer.getUsageSummary(
+            ['variables', 'numeric value', 'endvariables', readBeforeCall],
+            declaredVariables,
+            signatures
+        );
+        const readAfterCallUsage = analyzer.getUsageSummary(
+            ['variables', 'numeric value', 'endvariables', readAfterCall],
+            declaredVariables,
+            signatures
+        );
+
+        assert.deepStrictEqual([...readBeforeCallUsage.readVariables], ['value']);
+        assert.deepStrictEqual(readBeforeCallUsage.initializedVariables, new Set(['value']));
+        assert.deepStrictEqual(readBeforeCallUsage.uninitializedReads, [
+            { name: 'value', line: 3, start: readBeforeCall.indexOf('value') },
+        ]);
+        assert.deepStrictEqual(readAfterCallUsage.initializedVariables, new Set(['value']));
+        assert.deepStrictEqual(readAfterCallUsage.uninitializedReads, []);
+    });
+
+    test('continues after a continued invocation closes before another invocation on that line', () => {
+        const analyzer = new VariableUsageAnalyzer();
+        const signatures = analyzer.getCallableSignatures([
+            {
+                lines: ['entry setValue'],
+                parameters: [{ name: 'outputValue', dataType: 'numeric', line: 1, direction: 'out' }],
+            },
+            {
+                lines: ['operation readValue'],
+                parameters: [{ name: 'inputValue', dataType: 'numeric', line: 1, direction: 'in' }],
+            },
+        ]);
+        const finalLine = '    value) activate "COMPONENT".readValue(value)';
+        const usage = analyzer.getUsageSummary(
+            ['variables', 'numeric value', 'endvariables', 'call setValue(%\\', finalLine],
+            [{ name: 'value', dataType: 'numeric', line: 1 }],
+            signatures
+        );
+
+        assert.deepStrictEqual([...usage.readVariables], ['value']);
+        assert.deepStrictEqual(usage.initializedVariables, new Set(['value']));
+        assert.deepStrictEqual(usage.uninitializedReads, []);
+    });
+
+    test('keeps nested argument commas from shifting later parameter directions', () => {
+        const analyzer = new VariableUsageAnalyzer();
+        const signatures = analyzer.getCallableSignatures([
+            {
+                lines: ['entry calculateValue'],
+                parameters: [
+                    { name: 'inputValue', dataType: 'numeric', line: 1, direction: 'in' },
+                    { name: 'outputValue', dataType: 'numeric', line: 1, direction: 'out' },
+                ],
+            },
+        ]);
+        const callLine = 'call calculateValue($concat(value, "text, with comma"), result)';
+        const usage = analyzer.getUsageSummary(
+            ['variables', 'numeric value, result', 'endvariables', callLine],
+            [
+                { name: 'value', dataType: 'numeric', line: 1 },
+                { name: 'result', dataType: 'numeric', line: 1 },
+            ],
+            signatures
+        );
+
+        assert.deepStrictEqual([...usage.readVariables], ['value']);
+        assert.deepStrictEqual(usage.initializedVariables, new Set(['result']));
+        assert.deepStrictEqual(usage.uninitializedReads, [
+            { name: 'value', line: 3, start: callLine.indexOf('value') },
+        ]);
+    });
+
+    test('does not recognize invocation text inside strings or comments', () => {
+        const usage = new VariableUsageAnalyzer().getUsageSummary(
+            [
+                'variables',
+                'numeric value',
+                'endvariables',
+                'message "call setValue(value)" ; call setValue(value)',
+            ],
+            [{ name: 'value', dataType: 'numeric', line: 1 }]
+        );
+
+        assert.deepStrictEqual([...usage.readVariables], []);
+        assert.deepStrictEqual(usage.initializedVariables, new Set());
+        assert.deepStrictEqual(usage.uninitializedReads, []);
+    });
+
+    test('recognizes a library-qualified call with an explicitly qualified signature', () => {
+        const signatures: CallableSignatures = {
+            calls: new Map<string, readonly ('in' | 'out' | 'inout')[]>([
+                ['lib::writevalue', ['out']],
+            ]),
+            activations: new Map<string, readonly ('in' | 'out' | 'inout')[]>(),
+        };
+        const usage = new VariableUsageAnalyzer().getUsageSummary(
+            ['variables', 'numeric value', 'endvariables', 'call LIB::writeValue(value)'],
+            [{ name: 'value', dataType: 'numeric', line: 1 }],
+            signatures
+        );
+
+        assert.deepStrictEqual([...usage.readVariables], []);
+        assert.deepStrictEqual(usage.initializedVariables, new Set(['value']));
+        assert.deepStrictEqual(usage.uninitializedReads, []);
+    });
+
+    test('does not resolve a library-qualified call to a local homonym', () => {
+        const analyzer = new VariableUsageAnalyzer();
+        const localSignature = analyzer.getCallableSignatures([
+            {
+                lines: ['entry writeValue'],
+                parameters: [{ name: 'outputValue', dataType: 'numeric', line: 1, direction: 'out' }],
+            },
+        ]);
+        const callLine = 'call LIB::writeValue(value)';
+        const usage = analyzer.getUsageSummary(
+            ['variables', 'numeric value', 'endvariables', callLine],
+            [{ name: 'value', dataType: 'numeric', line: 1 }],
+            localSignature
+        );
+
+        assert.deepStrictEqual([...usage.readVariables], ['value']);
+        assert.deepStrictEqual(usage.initializedVariables, new Set());
+        assert.deepStrictEqual(usage.uninitializedReads, [
+            { name: 'value', line: 3, start: callLine.lastIndexOf('value') },
+        ]);
     });
 
     test('reports a direct read before its first assignment', () => {
