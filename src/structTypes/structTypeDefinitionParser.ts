@@ -28,7 +28,9 @@ export class StructTypeDefinitionParser {
             const opening = openingRegex.exec(text);
 
             if (opening) {
-                openType = { name: opening[1], members: [], line };
+                openType = isReservedTypeName(opening[1])
+                    ? undefined
+                    : { name: opening[1], members: [], line };
             } else if (openType && closingRegex.test(text)) {
                 registry.add(openType);
                 openType = undefined;
@@ -47,6 +49,12 @@ export class StructTypeDefinitionParser {
 /** A line counts as code when it has code outside comments or belongs to a blockdata. */
 function isCodeLine({ code, isBlockdata }: ScannedProcLine): boolean {
     return isBlockdata || code.trim() !== '';
+}
+
+/** Primitive Uniface types and their aliases cannot be used as struct type names. */
+function isReservedTypeName(name: string): boolean {
+    const lowerCaseName = name.toLowerCase();
+    return Object.hasOwn(typeAliases, lowerCaseName) || variableTypes.includes(lowerCaseName);
 }
 
 function hasMember(type: StructType, name: string): boolean {

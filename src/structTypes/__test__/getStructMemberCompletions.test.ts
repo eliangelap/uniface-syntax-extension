@@ -129,4 +129,25 @@ suite('GetStructMemberCompletions', () => {
     test('should return undefined for a string after a code arrow', () => {
         assert.strictEqual(complete('  vX = vStc->"text ').completions, undefined);
     });
+
+    test('should not suggest members of a type named after the primitive type of a member', () => {
+        const documentLines = [
+            ';@type Numeric {',
+            ';    string x',
+            ';}',
+            ';@type TPessoa {',
+            ';    numeric idade',
+            ';}',
+            'vStc->idade->',
+        ];
+        const position = new vscode.Position(documentLines.length - 1, documentLines[6].length);
+
+        const completions = new GetStructMemberCompletions().execute(
+            documentLines,
+            position,
+            declaredVariables
+        );
+
+        assert.deepStrictEqual(completions, []);
+    });
 });

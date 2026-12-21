@@ -333,4 +333,50 @@ suite('StructTypeDefinitionParser', () => {
 
         assert.strictEqual(registry.get('TS'), undefined);
     });
+    for (const reservedName of ['Numeric', 'NUMBER', 'struct']) {
+        test(`should not register a type named after the reserved type ${reservedName}`, () => {
+            const registry = parse([`;@type ${reservedName} {`, ';  string name', ';}']);
+
+            assert.strictEqual(registry.get(reservedName), undefined);
+            assert.deepStrictEqual(registry.getAll(), []);
+        });
+    }
+
+    test('should register a valid type defined after types with reserved names', () => {
+        const registry = parse([
+            ';@type Numeric {',
+            ';  string x',
+            ';}',
+            ';@type NUMBER {',
+            ';  string y',
+            ';}',
+            ';@type struct {',
+            ';  string z',
+            ';}',
+            ';@type TValid {',
+            ';  string name',
+            ';}',
+        ]);
+
+        assert.deepStrictEqual(
+            registry.getAll().map((type) => type.name),
+            ['TValid']
+        );
+        assert.deepStrictEqual(
+            registry.get('TValid')?.members.map((member) => member.name),
+            ['name']
+        );
+    });
+
+    test('should not leak the body of a reserved type into an unclosed previous type', () => {
+        const registry = parse([
+            ';@type TOpen {',
+            ';  string a',
+            ';@type Numeric {',
+            ';  string x',
+            ';}',
+        ]);
+
+        assert.deepStrictEqual(registry.getAll(), []);
+    });
 });

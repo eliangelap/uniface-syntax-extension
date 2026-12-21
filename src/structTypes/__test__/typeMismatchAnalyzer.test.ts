@@ -353,4 +353,25 @@ suite('TypeMismatchAnalyzer', () => {
 
         assert.deepStrictEqual(describeIssues(publisher), []);
     });
+    test('does not resolve a primitive member to a type named after that primitive', async () => {
+        const publisher = analyze(
+            await createSnapshot([
+                ';@type Numeric {',
+                ';\tstring x',
+                ';}',
+                ';@type TPessoa {',
+                ';\tnumeric idade',
+                ';}',
+                'entry plTeste',
+                '\tvariables',
+                '\t\tstruct vStc ;@type TPessoa',
+                '\t\tnumeric vIdade',
+                '\tendvariables',
+                '\tvIdade = vStc->idade',
+                'end',
+            ])
+        );
+
+        assert.deepStrictEqual(describeIssues(publisher), []);
+    });
 });
