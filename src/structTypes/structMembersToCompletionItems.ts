@@ -3,7 +3,10 @@ import { formatStructMemberType } from './formatStructMemberType';
 import type { StructTypeMember } from './structType';
 
 export class StructMembersToCompletionItems {
-    execute(members: StructTypeMember[], range?: vscode.Range): vscode.CompletionItem[] {
+    execute(
+        members: StructTypeMember[],
+        range?: vscode.CompletionItem['range']
+    ): vscode.CompletionItem[] {
         return members.map((member) => {
             const completion = new vscode.CompletionItem(
                 member.name,

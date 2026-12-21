@@ -29,11 +29,11 @@ export class GetStructMemberCompletions {
         const codeLines = getCodeOutsideStringsAndCommentsLines(
             documentLines.slice(0, position.line + 1)
         );
-        const access = parseMemberAccessBeforeCursor(
-            codeLines[position.line].slice(0, position.character)
-        );
+        const rawBeforeCursor = documentLines[position.line].slice(0, position.character);
+        const codeBeforeCursor = codeLines[position.line].slice(0, position.character);
+        const access = parseMemberAccessBeforeCursor(codeBeforeCursor);
 
-        if (!access) {
+        if (!access || this.isCursorOutsideCode(rawBeforeCursor, codeBeforeCursor)) {
             return undefined;
         }
 
@@ -54,17 +54,32 @@ export class GetStructMemberCompletions {
             return [];
         }
 
-        const partialMemberRange = new vscode.Range(
-            position.line,
-            position.character - access.partialMember.length,
-            position.line,
-            position.character
-        );
-
         return new StructMembersToCompletionItems().execute(
             accessedType.members,
-            partialMemberRange
+            this.getMemberRange(documentLines[position.line], position, access.partialMember)
         );
+    }
+
+    /**
+     * Masking keeps columns, so any difference between the raw and the masked
+     * text after the last code arrow means the cursor is in a comment or string.
+     */
+    private isCursorOutsideCode(rawBeforeCursor: string, codeBeforeCursor: string): boolean {
+        const arrowIndex = codeBeforeCursor.lastIndexOf('->');
+        return rawBeforeCursor.slice(arrowIndex) !== codeBeforeCursor.slice(arrowIndex);
+    }
+
+    private getMemberRange(
+        lineText: string,
+        position: vscode.Position,
+        partialMember: string
+    ): { inserting: vscode.Range; replacing: vscode.Range } {
+        const start = position.translate(0, -partialMember.length);
+        const wordRest = /^\w*/.exec(lineText.slice(position.character))?.[0] ?? '';
+        return {
+            inserting: new vscode.Range(start, position),
+            replacing: new vscode.Range(start, position.translate(0, wordRest.length)),
+        };
     }
 
     private isAnnotatedStruct(

@@ -68,7 +68,29 @@ suite('GetStructMemberCompletions', () => {
 
         assert.ok(completions && completions.length > 0);
         for (const completion of completions) {
-            assert.deepStrictEqual(completion.range, new vscode.Range(line, 10, line, 12));
+            assert.deepStrictEqual(completion.range, {
+                inserting: new vscode.Range(line, 10, line, 12),
+                replacing: new vscode.Range(line, 10, line, 12),
+            });
+        }
+    });
+
+    test('should replace the rest of the word after the cursor when completing mid-word', () => {
+        const documentLines = [...typeDefinitions, 'x = vStc->nm_pessoa = 1'];
+        const line = documentLines.length - 1;
+
+        const completions = new GetStructMemberCompletions().execute(
+            documentLines,
+            new vscode.Position(line, 12),
+            declaredVariables
+        );
+
+        assert.ok(completions && completions.length > 0);
+        for (const completion of completions) {
+            assert.deepStrictEqual(completion.range, {
+                inserting: new vscode.Range(line, 10, line, 12),
+                replacing: new vscode.Range(line, 10, line, 19),
+            });
         }
     });
 
@@ -98,5 +120,13 @@ suite('GetStructMemberCompletions', () => {
 
     test('should return undefined for an arrow inside a trailing comment', () => {
         assert.strictEqual(complete('x = 1 ; vStc->').completions, undefined);
+    });
+
+    test('should return undefined for a comment after a code arrow', () => {
+        assert.strictEqual(complete('  vStc-> ; note about').completions, undefined);
+    });
+
+    test('should return undefined for a string after a code arrow', () => {
+        assert.strictEqual(complete('  vX = vStc->"text ').completions, undefined);
     });
 });

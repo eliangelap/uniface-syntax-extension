@@ -249,7 +249,10 @@ suite('CompletionItemProvider', () => {
 
             assert.ok(completions.length > 0);
             for (const completion of completions) {
-                assert.deepStrictEqual(completion.range, new vscode.Range(line, 14, line, 16));
+                assert.deepStrictEqual(completion.range, {
+                    inserting: new vscode.Range(line, 14, line, 16),
+                    replacing: new vscode.Range(line, 14, line, 16),
+                });
             }
         });
 
