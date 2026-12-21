@@ -87,7 +87,7 @@ export function parseMemberAccessAt(lineText: string, character: number): Member
     return { variableName: word, memberNames: [] };
 }
 
-function findVariableType(
+export function resolveVariableStructType(
     variableName: string,
     variables: DeclaredVariable[],
     registry: StructTypeRegistry,
@@ -100,13 +100,12 @@ function findVariableType(
     return registry.get(declared.typeAnnotation);
 }
 
-export function resolveStructType(
-    variableName: string,
+export function resolveMemberPathType(
+    rootType: StructType,
     memberNames: string[],
-    variables: DeclaredVariable[],
     registry: StructTypeRegistry,
 ): StructType | undefined {
-    let current = findVariableType(variableName, variables, registry);
+    let current: StructType | undefined = rootType;
     for (const memberName of memberNames) {
         if (!current) {
             return undefined;
@@ -115,6 +114,16 @@ export function resolveStructType(
         current = next ? registry.get(next.dataType) : undefined;
     }
     return current;
+}
+
+export function resolveStructType(
+    variableName: string,
+    memberNames: string[],
+    variables: DeclaredVariable[],
+    registry: StructTypeRegistry,
+): StructType | undefined {
+    const rootType = resolveVariableStructType(variableName, variables, registry);
+    return rootType ? resolveMemberPathType(rootType, memberNames, registry) : undefined;
 }
 
 export function resolveMember(
@@ -129,3 +138,4 @@ export function resolveMember(
     const ownerType = resolveStructType(variableName, memberNames.slice(0, -1), variables, registry);
     return ownerType ? getMember(ownerType, memberNames[memberNames.length - 1]) : undefined;
 }
+

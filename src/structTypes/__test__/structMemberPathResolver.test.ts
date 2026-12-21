@@ -5,7 +5,9 @@ import {
     parseMemberAccessAt,
     parseMemberAccessBeforeCursor,
     resolveMember,
+    resolveMemberPathType,
     resolveStructType,
+    resolveVariableStructType,
 } from '../structMemberPathResolver';
 
 suite('parseMemberAccessBeforeCursor', () => {
@@ -282,5 +284,38 @@ suite('resolveMember', () => {
 
     test('should return undefined for an empty member path', () => {
         assert.strictEqual(resolveMember('vPessoa', [], variables, registry), undefined);
+    });
+});
+
+suite('resolveVariableStructType', () => {
+    const registry = buildRegistry();
+    const variables = [variable('vPessoa', 'struct', 'TPessoa'), variable('vSemTipo', 'struct')];
+
+    test('should resolve the annotated type of a struct variable ignoring case', () => {
+        assert.strictEqual(resolveVariableStructType('VPESSOA', variables, registry)?.name, 'TPessoa');
+    });
+
+    test('should return undefined for a struct variable without annotation', () => {
+        assert.strictEqual(resolveVariableStructType('vSemTipo', variables, registry), undefined);
+    });
+});
+
+suite('resolveMemberPathType', () => {
+    const registry = buildRegistry();
+    const rootType = registry.get('TPessoa');
+
+    test('should return the root type for an empty path', () => {
+        assert.ok(rootType);
+        assert.strictEqual(resolveMemberPathType(rootType, [], registry), rootType);
+    });
+
+    test('should walk the member path from an already resolved type', () => {
+        assert.ok(rootType);
+        assert.strictEqual(resolveMemberPathType(rootType, ['endereco', 'pais'], registry)?.name, 'TPais');
+    });
+
+    test('should return undefined when the path reaches a primitive member', () => {
+        assert.ok(rootType);
+        assert.strictEqual(resolveMemberPathType(rootType, ['nome', 'x'], registry), undefined);
     });
 });

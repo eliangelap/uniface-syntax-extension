@@ -11,15 +11,22 @@ import { GetSnippetDefinitions } from './snippets/getSnippetDefinitions.use.case
 import { CustomSnippetsCompletionItems } from './snippets/customSnippetsCompletionItems';
 import { CodeAnalyzer } from './util/codeAnalyzer.use.case';
 import { isBlockdataLine } from './util/procCodeScanner';
+import { GetStructMemberCompletions } from './structTypes/getStructMemberCompletions';
 
 export class CompletionItemProvider implements vscode.CompletionItemProvider {
-    public provideCompletionItems = (document: vscode.TextDocument, position: vscode.Position) => {
+    public provideCompletionItems = (
+        document: vscode.TextDocument,
+        position: vscode.Position,
+        _token?: vscode.CancellationToken,
+        context?: vscode.CompletionContext
+    ) => {
         const completions: vscode.CompletionItem[] = [];
+        const documentLines = document.getText().split('\n');
         const lineText = document.lineAt(position).text.trim();
 
         if (
             CodeAnalyzer.isLineCommented(lineText) ||
-            isBlockdataLine(document.getText().split('\n'), position.line)
+            isBlockdataLine(documentLines, position.line)
         ) {
             return [];
         }
@@ -30,14 +37,29 @@ export class CompletionItemProvider implements vscode.CompletionItemProvider {
             return this.removeDuplicateCompletions(entries);
         }
 
+        const isTriggeredByArrow = this.isTriggeredByArrow(context);
         const blockText = new GetBlockAroundPosition().execute(document, position);
 
         if (!blockText) {
-            return this.getSnippetCompletions();
+            return isTriggeredByArrow ? [] : this.getSnippetCompletions();
         }
 
         const parameters = new GetParametersFromBlock().execute(blockText);
         const variables = new GetVariablesFromBlock().execute(blockText);
+        const memberCompletions = new GetStructMemberCompletions().execute(
+            documentLines,
+            position,
+            [...parameters, ...variables]
+        );
+
+        if (memberCompletions) {
+            return memberCompletions;
+        }
+
+        if (isTriggeredByArrow) {
+            return [];
+        }
+
         const reservedFunctions = new GetUnifaceProcFunctionList().execute();
         const dollarPrefixedTokenRange = this.getDollarPrefixedTokenRange(document, position);
 
@@ -68,6 +90,13 @@ export class CompletionItemProvider implements vscode.CompletionItemProvider {
 
         return this.removeDuplicateCompletions(completions);
     };
+
+    private isTriggeredByArrow(context: vscode.CompletionContext | undefined): boolean {
+        return (
+            context?.triggerKind === vscode.CompletionTriggerKind.TriggerCharacter &&
+            context.triggerCharacter === '>'
+        );
+    }
 
     private getSnippetCompletions(): vscode.CompletionItem[] {
         return new CustomSnippetsCompletionItems().execute(

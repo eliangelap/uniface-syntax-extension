@@ -120,7 +120,7 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand(declareParameterCommand, (uri, name, usageLine) => {
             return parameterDeclarationCommand.execute(uri, name, usageLine);
         }),
-        vscode.languages.registerCompletionItemProvider('uniface', new CompletionItemProvider()),
+        vscode.languages.registerCompletionItemProvider('uniface', new CompletionItemProvider(), '>'),
         vscode.languages.registerDocumentFormattingEditProvider('uniface', formatterProvider()),
         vscode.languages.registerDefinitionProvider('uniface', new UnifaceDefinitionProvider()),
         vscode.languages.registerCodeActionsProvider(
