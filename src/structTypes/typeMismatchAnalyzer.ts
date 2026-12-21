@@ -25,8 +25,12 @@ const MEMBER_ACCESS = /->/;
 const LINE_CONTINUATION = '%\\';
 
 interface Assignment {
+    /** Operands as masked code, used for type resolution. */
     target: string;
     source: string;
+    /** Operands as written, used in the message. */
+    rawTarget: string;
+    rawSource: string;
     start: number;
     end: number;
 }
@@ -80,7 +84,7 @@ export class TypeMismatchAnalyzer implements vscode.Disposable {
                 continue;
             }
 
-            const assignment = this.parseAssignment(snapshot.codeLines[line]);
+            const assignment = this.parseAssignment(snapshot.codeLines[line], snapshot.lines[line]);
             if (!assignment) {
                 continue;
             }
@@ -94,8 +98,8 @@ export class TypeMismatchAnalyzer implements vscode.Disposable {
                 !areTypesCompatible(targetType, sourceType)
             ) {
                 issues.push({
-                    target: assignment.target,
-                    source: assignment.source,
+                    target: assignment.rawTarget,
+                    source: assignment.rawSource,
                     targetType: formatOperandType(targetType),
                     sourceType: formatOperandType(sourceType),
                     range: new vscode.Range(line, assignment.start, line, assignment.end),
@@ -124,7 +128,11 @@ export class TypeMismatchAnalyzer implements vscode.Disposable {
         );
     }
 
-    private parseAssignment(codeLine: string): Assignment | undefined {
+    /**
+     * Matches on the masked line and also reads the operands from the raw line
+     * (masking keeps columns), so strings inside indexes stay in the message.
+     */
+    private parseAssignment(codeLine: string, rawLine: string): Assignment | undefined {
         const match = ASSIGNMENT.exec(codeLine);
         if (!match) {
             return undefined;
@@ -133,6 +141,13 @@ export class TypeMismatchAnalyzer implements vscode.Disposable {
         const [, indentation, target, source] = match;
         const start = indentation.length;
         const end = match[0].trimEnd().length;
-        return { target, source, start, end };
+        return {
+            target,
+            source,
+            rawTarget: rawLine.slice(start, start + target.length),
+            rawSource: rawLine.slice(end - source.length, end),
+            start,
+            end,
+        };
     }
 }

@@ -217,6 +217,14 @@ suite('TypeMismatchAnalyzer', () => {
         assert.deepStrictEqual(describeIssues(publisher), ['c->tel{2}->numero:string = vNrIdade:numeric']);
     });
 
+    test('keeps strings inside indexes in the reported operands', async () => {
+        const publisher = await analyzeStatements(['c->tel{$item("k", vL)}->numero = vNrIdade']);
+
+        assert.deepStrictEqual(describeIssues(publisher), [
+            'c->tel{$item("k", vL)}->numero:string = vNrIdade:numeric',
+        ]);
+    });
+
     test('accepts compatible assignments', async () => {
         const publisher = await analyzeStatements([
             'v->idade = p->idade',
