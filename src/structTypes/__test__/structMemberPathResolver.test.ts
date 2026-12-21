@@ -5,6 +5,7 @@ import {
     findDeclaredVariable,
     parseMemberAccessAt,
     parseMemberAccessBeforeCursor,
+    parseMemberPath,
     parseVariableAt,
     resolveMember,
     resolveMemberPathType,
@@ -358,5 +359,28 @@ suite('findDeclaredVariable', () => {
 
     test('should return undefined for an undeclared variable', () => {
         assert.strictEqual(findDeclaredVariable('vOther', variables), undefined);
+    });
+});
+
+suite('parseMemberPath', () => {
+    test('should parse a plain variable', () => {
+        assert.deepStrictEqual(parseMemberPath('  $vStc$ '), { variableName: '$vStc$', memberNames: [] });
+    });
+
+    test('should parse a path with indexes and spaces around arrows', () => {
+        assert.deepStrictEqual(parseMemberPath('vStc{1} -> tel{vIdx + 1} ->numero'), {
+            variableName: 'vStc',
+            memberNames: ['tel', 'numero'],
+        });
+    });
+
+    test('should reject a path ending with an arrow', () => {
+        assert.strictEqual(parseMemberPath('vStc->'), null);
+    });
+
+    test('should reject expressions and function calls', () => {
+        assert.strictEqual(parseMemberPath('a + b'), null);
+        assert.strictEqual(parseMemberPath('$func(x)'), null);
+        assert.strictEqual(parseMemberPath('"literal"'), null);
     });
 });

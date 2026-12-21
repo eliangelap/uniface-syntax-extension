@@ -43,6 +43,17 @@ export function parseMemberAccessBeforeCursor(textBeforeCursor: string): MemberA
     };
 }
 
+const WHOLE_PATH = new RegExp(`^(${VARIABLE})${OPTIONAL_INDEX}((?:${MEMBER_SEGMENT})*)$`);
+
+/** Parses a whole operand as a variable or member path (`vStc{1}->a{2}->b`). */
+export function parseMemberPath(text: string): MemberPath | null {
+    const match = WHOLE_PATH.exec(text.trim());
+    if (!match) {
+        return null;
+    }
+    return { variableName: match[1], memberNames: extractMemberNames(match[2]) };
+}
+
 const WORD_CHAR = /[\w$]/;
 const PRECEDED_BY_ARROW = /->\s*$/;
 const FOLLOWED_BY_ARROW = new RegExp(`^${OPTIONAL_INDEX}${ARROW}`);
