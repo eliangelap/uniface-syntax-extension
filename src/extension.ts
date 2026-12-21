@@ -20,6 +20,7 @@ import { DeclareVariableCommand } from './undeclaredVariables/declareVariableCom
 import { DeclareParameterCommand } from './undeclaredVariables/declareParameterCommand';
 import { BlockStructureAnalyzer } from './blockStructure/blockStructureAnalyzer';
 import { DeclarationValidationAnalyzer } from './declarationValidation/declarationValidationAnalyzer';
+import { TypeMismatchAnalyzer } from './structTypes/typeMismatchAnalyzer';
 import { DocumentAnalysisSnapshot, DocumentAnalysisSnapshotBuilder } from './util/documentAnalysisSnapshot';
 
 interface PromptAndInsert {
@@ -67,6 +68,7 @@ export function activate(context: vscode.ExtensionContext) {
     const undeclaredVariableAnalyzer = new UndeclaredVariableAnalyzer();
     const blockStructureAnalyzer = new BlockStructureAnalyzer();
     const declarationValidationAnalyzer = new DeclarationValidationAnalyzer();
+    const typeMismatchAnalyzer = new TypeMismatchAnalyzer();
     const declarationCommand = new DeclareVariableCommand();
     const parameterDeclarationCommand = new DeclareParameterCommand();
     const analyzers: SnapshotAnalyzer[] = [
@@ -74,6 +76,7 @@ export function activate(context: vscode.ExtensionContext) {
         undeclaredVariableAnalyzer,
         blockStructureAnalyzer,
         declarationValidationAnalyzer,
+        typeMismatchAnalyzer,
     ];
     const analysisTimers = new Map<string, ReturnType<typeof setTimeout>>();
     const snapshotBuilder = new DocumentAnalysisSnapshotBuilder();
@@ -153,6 +156,7 @@ export function activate(context: vscode.ExtensionContext) {
             undeclaredVariableAnalyzer.clearDiagnostics(doc);
             blockStructureAnalyzer.clearDiagnostics(doc);
             declarationValidationAnalyzer.clearDiagnostics(doc);
+            typeMismatchAnalyzer.clearDiagnostics(doc);
         }),
         {
             dispose: () => {
@@ -165,7 +169,8 @@ export function activate(context: vscode.ExtensionContext) {
         variableAnalyzer,
         undeclaredVariableAnalyzer,
         blockStructureAnalyzer,
-        declarationValidationAnalyzer
+        declarationValidationAnalyzer,
+        typeMismatchAnalyzer
     );
 
     for (const document of vscode.workspace.textDocuments) {

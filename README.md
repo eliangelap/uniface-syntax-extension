@@ -55,6 +55,11 @@ end
   type block without the closing `;}` is ignored.
 - Inside a type block, any comment line with two words is read as a member. Use `;;` for
   notes in the body, for example `;; optional fields`.
+- Simple assignments that involve a typed struct report an error when the types do not
+  match, for example `vStc->nr_idade = pStc->nm_pessoa` (`numeric` × `string`) or a whole
+  struct assigned to a struct of another `;@type`. `numeric` and `float` are compatible,
+  `any` accepts anything, and expressions, literals, function calls, and unknown types are
+  not checked.
 
 ### Navigation and explorer
 
