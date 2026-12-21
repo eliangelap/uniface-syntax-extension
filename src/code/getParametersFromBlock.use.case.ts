@@ -2,7 +2,11 @@ import { variableRegex } from '../regExpConstants';
 import { CodeAnalyzer } from '../util/codeAnalyzer.use.case';
 import { BlockCode } from './getBlockAroundPosition.use.case';
 import { DeclaredVariable } from './getVariablesFromBlock.use.case';
-import { getCodeOutsideStringsAndCommentsLines } from '../util/procCodeScanner';
+import { getTypeAnnotation, withTypeAnnotation } from './typeAnnotation';
+import {
+    getCodeOutsideStringsAndCommentsLines,
+    getCommentOutsideStringsLines,
+} from '../util/procCodeScanner';
 
 export class GetParametersFromBlock {
     public execute = (block: BlockCode): DeclaredVariable[] => {
@@ -11,6 +15,7 @@ export class GetParametersFromBlock {
         let inParametersBlock = false;
 
         const codeLines = getCodeOutsideStringsAndCommentsLines(block.lines);
+        const commentLines = getCommentOutsideStringsLines(block.lines);
 
         for (let i = 0; i < codeLines.length; i++) {
             const lineText = codeLines[i].trim();
@@ -37,11 +42,16 @@ export class GetParametersFromBlock {
                 continue;
             }
 
-            parameters.push({
-                dataType: parameterMatch[1],
-                name: parameterMatch[2],
-                line: block.startLine + i,
-            });
+            parameters.push(
+                withTypeAnnotation(
+                    {
+                        dataType: parameterMatch[1],
+                        name: parameterMatch[2],
+                        line: block.startLine + i,
+                    },
+                    getTypeAnnotation(commentLines[i])
+                )
+            );
         }
 
         return parameters;

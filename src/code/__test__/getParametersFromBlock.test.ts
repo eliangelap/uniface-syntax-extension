@@ -52,4 +52,81 @@ suite('GetParametersFromBlock', () => {
 
         assert.deepStrictEqual(parameters, []);
     });
+    const buildBlock = (lines: string[]) => ({ text: lines.join('\n'), startLine: 0, lines });
+
+    test('reads the type annotation from the parameter line comment', () => {
+        const block = buildBlock([
+            'entry sampleEntry',
+            'params',
+            '    struct pStcEntrada : in   ;@type TStcInPessoa',
+            '    string pLsSaida : out     ;@Type TStcOutPessoa',
+            'endparams',
+            'end',
+        ]);
+
+        const parameters = new GetParametersFromBlock().execute(block);
+
+        assert.deepStrictEqual(parameters, [
+            { dataType: 'struct', name: 'pStcEntrada', line: 2, typeAnnotation: 'TStcInPessoa' },
+            { dataType: 'string', name: 'pLsSaida', line: 3, typeAnnotation: 'TStcOutPessoa' },
+        ]);
+    });
+
+    test('does not set a type annotation for ordinary or incomplete comments', () => {
+        const block = buildBlock([
+            'params',
+            '    string pDsContexto : in   ; comentário comum',
+            '    struct pStcSemNome : in   ;@type',
+            '    struct pStcSemComentario : in',
+            'endparams',
+        ]);
+
+        const parameters = new GetParametersFromBlock().execute(block);
+
+        assert.strictEqual(parameters.length, 3);
+        assert.ok(parameters.every((parameter) => !('typeAnnotation' in parameter)));
+    });
+
+    test('ignores type annotations written inside strings', () => {
+        const block = buildBlock([
+            'params',
+            '    string pDsTexto : in ";@type TFake"',
+            'endparams',
+        ]);
+
+        const parameters = new GetParametersFromBlock().execute(block);
+
+        assert.deepStrictEqual(parameters, [{ dataType: 'string', name: 'pDsTexto', line: 1 }]);
+    });
+    test('accepts whitespace between the comment marker and the type annotation', () => {
+        const block = buildBlock(['params', '    struct pStcA : in ; @type TEndereco', 'endparams']);
+
+        const parameters = new GetParametersFromBlock().execute(block);
+
+        assert.deepStrictEqual(parameters, [
+            { dataType: 'struct', name: 'pStcA', line: 1, typeAnnotation: 'TEndereco' },
+        ]);
+    });
+
+    test('ignores type annotations inside blockdata and keeps following lines aligned', () => {
+        const lines = [
+            'entry sampleEntry',
+            'dsTexto: blockdata @',
+            'params',
+            '    struct pStcFake : in ;@type TFake',
+            'endparams',
+            '@',
+            'params',
+            '    struct pStcPessoa : in ;@type TStcInPessoa',
+            'endparams',
+            'end',
+        ];
+        const block = { text: lines.join('\n'), startLine: 20, lines };
+
+        const parameters = new GetParametersFromBlock().execute(block);
+
+        assert.deepStrictEqual(parameters, [
+            { dataType: 'struct', name: 'pStcPessoa', line: 27, typeAnnotation: 'TStcInPessoa' },
+        ]);
+    });
 });
