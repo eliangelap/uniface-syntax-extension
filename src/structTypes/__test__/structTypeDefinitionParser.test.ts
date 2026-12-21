@@ -188,11 +188,20 @@ suite('StructTypeDefinitionParser', () => {
     });
 
     test('should keep the first member when a member name is duplicated in a type', () => {
-        const registry = parse([';@type TSample {', ';    string nome', ';    numeric NOME', ';}']);
+        const registry = parse([';@type TSample {', ';    string nome', ';    numeric nome', ';}']);
 
         assert.deepStrictEqual(
             registry.get('TSample')?.members.map((item) => `${item.dataType} ${item.name}`),
             ['string nome']
+        );
+    });
+
+    test('should keep members whose names differ only by case as distinct members', () => {
+        const registry = parse([';@type TSample {', ';    numeric Id', ';    string id', ';}']);
+
+        assert.deepStrictEqual(
+            registry.get('TSample')?.members.map((item) => `${item.dataType} ${item.name}`),
+            ['numeric Id', 'string id']
         );
     });
 
@@ -267,13 +276,24 @@ suite('StructTypeDefinitionParser', () => {
         assert.ok(registry.has('TSAMPLE'));
     });
 
-    test('should find members case-insensitively', () => {
+    test('should find members case-sensitively', () => {
         const registry = parse([';@type TSample {', ';    string nm_pessoa', ';}']);
         const type = registry.get('TSample');
         assert.ok(type);
 
-        assert.strictEqual(getMember(type, 'NM_PESSOA')?.name, 'nm_pessoa');
+        assert.strictEqual(getMember(type, 'nm_pessoa')?.name, 'nm_pessoa');
+        assert.strictEqual(getMember(type, 'NM_PESSOA'), undefined);
         assert.strictEqual(getMember(type, 'missing'), undefined);
+    });
+
+    test('should return distinct members for names that differ only by case', () => {
+        const registry = parse([';@type TSample {', ';    numeric Id', ';    string id', ';}']);
+        const type = registry.get('TSample');
+        assert.ok(type);
+
+        assert.strictEqual(getMember(type, 'Id')?.dataType, 'numeric');
+        assert.strictEqual(getMember(type, 'id')?.dataType, 'string');
+        assert.strictEqual(getMember(type, 'ID'), undefined);
     });
 
     test('should list all parsed types', () => {

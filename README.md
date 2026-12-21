@@ -51,8 +51,10 @@ end
 - Typing `->` after an annotated struct suggests only the members of its type, following
   nested paths and indexes such as `vStc->telefones{2}->`.
 - Hovering an annotated struct or a member in a `->` path shows its type and members.
-- Type and member names are case-insensitive. Types are scoped to the current file; a
-  type block without the closing `;}` is ignored.
+- Type and variable names are case-insensitive; member names are case-sensitive, as in
+  Uniface. Types are scoped to the current file; a type block without the closing `;}` is
+  ignored.
+- Type names cannot be Uniface data types or the `number` alias.
 - Inside a type block, any comment line with two words is read as a member. Use `;;` for
   notes in the body, for example `;; optional fields`.
 - Simple assignments that involve a typed struct report an error when the types do not

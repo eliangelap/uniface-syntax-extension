@@ -169,7 +169,7 @@ function buildRegistry(): StructTypeRegistry {
             member('nome', 'string'),
             member('endereco', 'TEndereco'),
             member('telefones', 'TTelefone', true),
-        ]),
+        ])
     );
     registry.add(structType('TEndereco', [member('cidade', 'string'), member('pais', 'TPais')]));
     registry.add(structType('TPais', [member('sigla', 'string')]));
@@ -193,31 +193,51 @@ suite('resolveStructType', () => {
     });
 
     test('should resolve a member type one level deep', () => {
-        assert.strictEqual(resolveStructType('vPessoa', ['endereco'], variables, registry)?.name, 'TEndereco');
+        assert.strictEqual(
+            resolveStructType('vPessoa', ['endereco'], variables, registry)?.name,
+            'TEndereco'
+        );
     });
 
     test('should resolve a member type two levels deep', () => {
-        assert.strictEqual(resolveStructType('vPessoa', ['endereco', 'pais'], variables, registry)?.name, 'TPais');
+        assert.strictEqual(
+            resolveStructType('vPessoa', ['endereco', 'pais'], variables, registry)?.name,
+            'TPais'
+        );
     });
 
     test('should resolve the element type of an array member', () => {
-        assert.strictEqual(resolveStructType('vPessoa', ['telefones'], variables, registry)?.name, 'TTelefone');
+        assert.strictEqual(
+            resolveStructType('vPessoa', ['telefones'], variables, registry)?.name,
+            'TTelefone'
+        );
     });
 
     test('should resolve an array member accessed with a variable index', () => {
         const access = parseMemberAccessBeforeCursor('vPessoa->telefones{vIdx}->');
         assert.ok(access);
-        const type = resolveStructType(access.variableName, access.memberNames, variables, registry);
+        const type = resolveStructType(
+            access.variableName,
+            access.memberNames,
+            variables,
+            registry
+        );
         assert.strictEqual(type?.name, 'TTelefone');
     });
 
     test('should return undefined when a member in the middle does not exist', () => {
-        assert.strictEqual(resolveStructType('vPessoa', ['inexistente', 'cidade'], variables, registry), undefined);
+        assert.strictEqual(
+            resolveStructType('vPessoa', ['inexistente', 'cidade'], variables, registry),
+            undefined
+        );
     });
 
     test('should return undefined when a member in the path is primitive', () => {
         assert.strictEqual(resolveStructType('vPessoa', ['nome'], variables, registry), undefined);
-        assert.strictEqual(resolveStructType('vPessoa', ['endereco', 'cidade', 'x'], variables, registry), undefined);
+        assert.strictEqual(
+            resolveStructType('vPessoa', ['endereco', 'cidade', 'x'], variables, registry),
+            undefined
+        );
     });
 
     test('should return undefined for a struct variable without annotation', () => {
@@ -236,28 +256,46 @@ suite('resolveStructType', () => {
         assert.strictEqual(resolveStructType('vNinguem', [], variables, registry), undefined);
     });
 
-    test('should be case-insensitive for variable, members and types', () => {
+    test('should be case-insensitive for variable and types', () => {
         const mixedCaseVariables = [variable('vPessoa', 'STRUCT', 'tpessoa')];
         assert.strictEqual(
-            resolveStructType('VPESSOA', ['ENDERECO', 'Pais'], mixedCaseVariables, registry)?.name,
-            'TPais',
+            resolveStructType('VPESSOA', ['endereco', 'pais'], mixedCaseVariables, registry)?.name,
+            'TPais'
+        );
+    });
+
+    test('should be case-sensitive for members', () => {
+        assert.strictEqual(
+            resolveStructType('vPessoa', ['ENDERECO'], variables, registry),
+            undefined
         );
     });
 
     test('should resolve recursive types', () => {
         const access = parseMemberAccessBeforeCursor('vNode->next->next->');
         assert.ok(access);
-        const type = resolveStructType(access.variableName, access.memberNames, variables, registry);
+        const type = resolveStructType(
+            access.variableName,
+            access.memberNames,
+            variables,
+            registry
+        );
         assert.strictEqual(type?.name, 'TNode');
     });
 });
 
 suite('resolveMember', () => {
     const registry = buildRegistry();
-    const variables = [variable('vPessoa', 'struct', 'TPessoa'), variable('vNode', 'struct', 'TNode')];
+    const variables = [
+        variable('vPessoa', 'struct', 'TPessoa'),
+        variable('vNode', 'struct', 'TNode'),
+    ];
 
     test('should resolve a direct member', () => {
-        assert.strictEqual(resolveMember('vPessoa', ['nome'], variables, registry)?.dataType, 'string');
+        assert.strictEqual(
+            resolveMember('vPessoa', ['nome'], variables, registry)?.dataType,
+            'string'
+        );
     });
 
     test('should resolve a nested member', () => {
@@ -266,19 +304,38 @@ suite('resolveMember', () => {
     });
 
     test('should resolve an array member', () => {
-        assert.strictEqual(resolveMember('vPessoa', ['telefones'], variables, registry)?.isArray, true);
+        assert.strictEqual(
+            resolveMember('vPessoa', ['telefones'], variables, registry)?.isArray,
+            true
+        );
     });
 
     test('should resolve a member through recursive types', () => {
-        assert.strictEqual(resolveMember('vNode', ['next', 'next', 'value'], variables, registry)?.name, 'value');
+        assert.strictEqual(
+            resolveMember('vNode', ['next', 'next', 'value'], variables, registry)?.name,
+            'value'
+        );
     });
 
-    test('should be case-insensitive', () => {
-        assert.strictEqual(resolveMember('VPESSOA', ['Endereco', 'CIDADE'], variables, registry)?.name, 'cidade');
+    test('should be case-insensitive for the variable', () => {
+        assert.strictEqual(
+            resolveMember('VPESSOA', ['endereco', 'cidade'], variables, registry)?.name,
+            'cidade'
+        );
+    });
+
+    test('should be case-sensitive for members', () => {
+        assert.strictEqual(
+            resolveMember('vPessoa', ['Endereco', 'CIDADE'], variables, registry),
+            undefined
+        );
     });
 
     test('should return undefined when the final member does not exist', () => {
-        assert.strictEqual(resolveMember('vPessoa', ['endereco', 'rua'], variables, registry), undefined);
+        assert.strictEqual(
+            resolveMember('vPessoa', ['endereco', 'rua'], variables, registry),
+            undefined
+        );
     });
 
     test('should return undefined when a member in the middle is primitive', () => {
@@ -295,7 +352,10 @@ suite('resolveVariableStructType', () => {
     const variables = [variable('vPessoa', 'struct', 'TPessoa'), variable('vSemTipo', 'struct')];
 
     test('should resolve the annotated type of a struct variable ignoring case', () => {
-        assert.strictEqual(resolveVariableStructType('VPESSOA', variables, registry)?.name, 'TPessoa');
+        assert.strictEqual(
+            resolveVariableStructType('VPESSOA', variables, registry)?.name,
+            'TPessoa'
+        );
     });
 
     test('should return undefined for a struct variable without annotation', () => {
@@ -314,7 +374,10 @@ suite('resolveMemberPathType', () => {
 
     test('should walk the member path from an already resolved type', () => {
         assert.ok(rootType);
-        assert.strictEqual(resolveMemberPathType(rootType, ['endereco', 'pais'], registry)?.name, 'TPais');
+        assert.strictEqual(
+            resolveMemberPathType(rootType, ['endereco', 'pais'], registry)?.name,
+            'TPais'
+        );
     });
 
     test('should return undefined when the path reaches a primitive member', () => {
@@ -364,7 +427,10 @@ suite('findDeclaredVariable', () => {
 
 suite('parseMemberPath', () => {
     test('should parse a plain variable', () => {
-        assert.deepStrictEqual(parseMemberPath('  $vStc$ '), { variableName: '$vStc$', memberNames: [] });
+        assert.deepStrictEqual(parseMemberPath('  $vStc$ '), {
+            variableName: '$vStc$',
+            memberNames: [],
+        });
     });
 
     test('should parse a path with indexes and spaces around arrows', () => {

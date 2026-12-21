@@ -13,6 +13,11 @@ const typeDefinitions = [
     ';    TEndereco endereco',
     ';    TEndereco[] enderecos',
     ';}',
+    ';@type TCaseMembers {',
+    ';    numeric Id',
+    ';    string id',
+    ';    TEndereco Endereco',
+    ';}',
 ];
 
 const declaredVariables: DeclaredVariable[] = [
@@ -20,6 +25,7 @@ const declaredVariables: DeclaredVariable[] = [
     { name: 'vPlain', dataType: 'struct', line: 0 },
     { name: 'vMissing', dataType: 'struct', line: 0, typeAnnotation: 'TMissing' },
     { name: 'vText', dataType: 'string', line: 0, typeAnnotation: 'TPessoa' },
+    { name: 'vCase', dataType: 'struct', line: 0, typeAnnotation: 'TCaseMembers' },
 ];
 
 function complete(codeLine: string, linesBefore: string[] = []) {
@@ -46,6 +52,14 @@ suite('GetStructMemberCompletions', () => {
 
     test('should not handle annotated non-struct variables', () => {
         assert.strictEqual(complete('vText->').completions, undefined);
+    });
+
+    test('should list members whose names differ only by case as distinct entries', () => {
+        assert.deepStrictEqual(labelsOf(complete('vCase->').completions), ['Id', 'id', 'Endereco']);
+    });
+
+    test('should return no completions after a member written in a different case', () => {
+        assert.deepStrictEqual(complete('vCase->ENDERECO->').completions, []);
     });
 
     test('should list the members of an annotated struct variable', () => {

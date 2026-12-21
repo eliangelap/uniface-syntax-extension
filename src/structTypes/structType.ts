@@ -35,7 +35,7 @@ export class StructTypeRegistry {
     }
 }
 
+/** Member names are case-sensitive in Uniface. */
 export function getMember(type: StructType, name: string): StructTypeMember | undefined {
-    const lowerCaseName = name.toLowerCase();
-    return type.members.find((member) => member.name.toLowerCase() === lowerCaseName);
+    return type.members.find((member) => member.name === name);
 }

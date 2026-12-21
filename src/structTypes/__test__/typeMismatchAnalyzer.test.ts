@@ -67,6 +67,10 @@ const contactTypeDefinitions = [
     ';\tstring numero',
     ';\tnumeric ramal',
     ';}',
+    ';@type TCaseMembers {',
+    ';\tnumeric Id',
+    ';\tstring id',
+    ';}',
     '',
 ];
 
@@ -79,6 +83,7 @@ const declarations = [
     '\t\tstruct v2 ; @type TTeste2',
     '\t\tstruct c ; @type TContato',
     '\t\tstruct semTipo',
+    '\t\tstruct vCase ; @type TCaseMembers',
     '\t\tstring vDsNome',
     '\t\tnumeric vNrIdade',
     '\t\tany vQualquer',
@@ -226,6 +231,18 @@ suite('TypeMismatchAnalyzer', () => {
         const publisher = await analyzeStatements(['vDsNome = p->idade']);
 
         assert.deepStrictEqual(describeIssues(publisher), ['vDsNome:string = p->idade:numeric']);
+    });
+
+    test('reports assigning a string member whose name differs only by case from a numeric one', async () => {
+        const publisher = await analyzeStatements(['vNrIdade = vCase->id']);
+
+        assert.deepStrictEqual(describeIssues(publisher), ['vNrIdade:numeric = vCase->id:string']);
+    });
+
+    test('does not report assigning the numeric member whose name differs only by case', async () => {
+        const publisher = await analyzeStatements(['vNrIdade = vCase->Id']);
+
+        assert.deepStrictEqual(publisher.issues, []);
     });
 
     test('resolves member paths with indexes', async () => {

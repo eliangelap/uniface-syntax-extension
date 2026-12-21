@@ -98,15 +98,19 @@ suite('GetStructTypeHover', () => {
         );
     });
 
-    test('should resolve variables, members and types case-insensitively', () => {
+    test('should resolve variables and types case-insensitively', () => {
         assert.strictEqual(
-            hoverAt('x = VSTCPESSOA->ENDERECO->Cidade', 'Cidade'),
+            hoverAt('x = VSTCPESSOA->endereco->cidade', 'cidade'),
             codeBlock(['cidade: string'])
         );
         assert.strictEqual(
             hoverAt('VSTCPESSOA->x', 'VSTCPESSOA'),
             codeBlock(['struct vStcPessoa ;@type TStcInPessoa', ...pessoaTypeFormat])
         );
+    });
+
+    test('should resolve members case-sensitively', () => {
+        assert.strictEqual(hoverAt('x = vStcPessoa->ENDERECO->Cidade', 'Cidade'), undefined);
     });
 
     test('should format a recursive type without expanding it again', () => {

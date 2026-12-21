@@ -25,6 +25,11 @@ function buildRegistry(): StructTypeRegistry {
         line: 0,
     });
     registry.add({ name: 'TTelefone', members: [member('numero', 'float')], line: 0 });
+    registry.add({
+        name: 'TCaseMembers',
+        members: [member('Id', 'numeric'), member('id', 'string')],
+        line: 0,
+    });
     return registry;
 }
 
@@ -37,6 +42,7 @@ const variables: DeclaredVariable[] = [
     variable('vPessoa', 'struct', 'TPessoa'),
     variable('vSemTipo', 'struct'),
     variable('vTipoInexistente', 'struct', 'TNaoExiste'),
+    variable('vCase', 'struct', 'TCaseMembers'),
 ];
 
 suite('resolveOperandType', () => {
@@ -73,7 +79,10 @@ suite('resolveOperandType', () => {
         });
 
         test('should treat a struct annotated with an unregistered type as unknown', () => {
-            assert.strictEqual(resolveOperandType('vTipoInexistente', variables, registry), undefined);
+            assert.strictEqual(
+                resolveOperandType('vTipoInexistente', variables, registry),
+                undefined
+            );
         });
 
         test('should treat an undeclared variable as unknown', () => {
@@ -82,7 +91,14 @@ suite('resolveOperandType', () => {
     });
 
     suite('non-path operands', () => {
-        for (const operand of ['"texto"', '10', 'vNome + vNome', '$func(vNome)', '$newstruct', '']) {
+        for (const operand of [
+            '"texto"',
+            '10',
+            'vNome + vNome',
+            '$func(vNome)',
+            '$newstruct',
+            '',
+        ]) {
             test(`should treat ${JSON.stringify(operand)} as unknown`, () => {
                 assert.strictEqual(resolveOperandType(operand, variables, registry), undefined);
             });
@@ -95,46 +111,88 @@ suite('resolveOperandType', () => {
                 kind: 'primitive',
                 name: 'numeric',
             });
-            assert.deepStrictEqual(resolveOperandType('p_stc_pessoa -> nome', variables, registry), {
+            assert.deepStrictEqual(
+                resolveOperandType('p_stc_pessoa -> nome', variables, registry),
+                {
+                    kind: 'primitive',
+                    name: 'string',
+                }
+            );
+        });
+
+        test('should resolve an indexed path to the final primitive member', () => {
+            assert.deepStrictEqual(
+                resolveOperandType('vPessoa->telefones{vIdx + 1}->numero', variables, registry),
+                {
+                    kind: 'primitive',
+                    name: 'float',
+                }
+            );
+        });
+
+        test('should resolve a member of a registered struct type', () => {
+            assert.deepStrictEqual(
+                resolveOperandType('vPessoa->telefones{1}', variables, registry),
+                {
+                    kind: 'struct',
+                    typeName: 'TTelefone',
+                }
+            );
+        });
+
+        test('should treat an any member as unknown', () => {
+            assert.strictEqual(
+                resolveOperandType('vPessoa->extra', variables, registry),
+                undefined
+            );
+        });
+
+        test('should treat a missing member as unknown', () => {
+            assert.strictEqual(
+                resolveOperandType('vPessoa->naoExiste', variables, registry),
+                undefined
+            );
+        });
+
+        test('should treat a member of an unregistered type as unknown', () => {
+            assert.strictEqual(
+                resolveOperandType('vPessoa->ghost', variables, registry),
+                undefined
+            );
+            assert.strictEqual(
+                resolveOperandType('vPessoa->ghost->x', variables, registry),
+                undefined
+            );
+        });
+
+        test('should treat a path through a primitive member as unknown', () => {
+            assert.strictEqual(
+                resolveOperandType('p_stc_pessoa->nome->x', variables, registry),
+                undefined
+            );
+        });
+
+        test('should treat a path rooted in an untyped or primitive variable as unknown', () => {
+            assert.strictEqual(
+                resolveOperandType('vSemTipo->nome', variables, registry),
+                undefined
+            );
+            assert.strictEqual(resolveOperandType('vNome->nome', variables, registry), undefined);
+        });
+
+        test('should resolve members whose names differ only by case to their own types', () => {
+            assert.deepStrictEqual(resolveOperandType('vCase->Id', variables, registry), {
+                kind: 'primitive',
+                name: 'numeric',
+            });
+            assert.deepStrictEqual(resolveOperandType('vCase->id', variables, registry), {
                 kind: 'primitive',
                 name: 'string',
             });
         });
 
-        test('should resolve an indexed path to the final primitive member', () => {
-            assert.deepStrictEqual(resolveOperandType('vPessoa->telefones{vIdx + 1}->numero', variables, registry), {
-                kind: 'primitive',
-                name: 'float',
-            });
-        });
-
-        test('should resolve a member of a registered struct type', () => {
-            assert.deepStrictEqual(resolveOperandType('vPessoa->telefones{1}', variables, registry), {
-                kind: 'struct',
-                typeName: 'TTelefone',
-            });
-        });
-
-        test('should treat an any member as unknown', () => {
-            assert.strictEqual(resolveOperandType('vPessoa->extra', variables, registry), undefined);
-        });
-
-        test('should treat a missing member as unknown', () => {
-            assert.strictEqual(resolveOperandType('vPessoa->naoExiste', variables, registry), undefined);
-        });
-
-        test('should treat a member of an unregistered type as unknown', () => {
-            assert.strictEqual(resolveOperandType('vPessoa->ghost', variables, registry), undefined);
-            assert.strictEqual(resolveOperandType('vPessoa->ghost->x', variables, registry), undefined);
-        });
-
-        test('should treat a path through a primitive member as unknown', () => {
-            assert.strictEqual(resolveOperandType('p_stc_pessoa->nome->x', variables, registry), undefined);
-        });
-
-        test('should treat a path rooted in an untyped or primitive variable as unknown', () => {
-            assert.strictEqual(resolveOperandType('vSemTipo->nome', variables, registry), undefined);
-            assert.strictEqual(resolveOperandType('vNome->nome', variables, registry), undefined);
+        test('should treat a member written in a different case as unknown', () => {
+            assert.strictEqual(resolveOperandType('vCase->ID', variables, registry), undefined);
         });
 
         test('should treat an incomplete path as unknown', () => {

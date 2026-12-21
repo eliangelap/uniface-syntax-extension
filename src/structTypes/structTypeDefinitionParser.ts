@@ -1,6 +1,6 @@
 import { variableTypes } from '../regExpConstants';
 import { ProcLinesScanner, ScannedProcLine, scanProcLines } from '../util/procCodeScanner';
-import { StructType, StructTypeMember, StructTypeRegistry } from './structType';
+import { getMember, StructType, StructTypeMember, StructTypeRegistry } from './structType';
 
 const openingRegex = /^@type\s+(\w+)\s*\{\s*(?:;.*)?$/i;
 const closingRegex = /^\}\s*(?:;.*)?$/;
@@ -36,7 +36,7 @@ export class StructTypeDefinitionParser {
                 openType = undefined;
             } else if (openType) {
                 const member = parseMember(text, line);
-                if (member && !hasMember(openType, member.name)) {
+                if (member && !getMember(openType, member.name)) {
                     openType.members.push(member);
                 }
             }
@@ -55,11 +55,6 @@ function isCodeLine({ code, isBlockdata }: ScannedProcLine): boolean {
 function isReservedTypeName(name: string): boolean {
     const lowerCaseName = name.toLowerCase();
     return Object.hasOwn(typeAliases, lowerCaseName) || variableTypes.includes(lowerCaseName);
-}
-
-function hasMember(type: StructType, name: string): boolean {
-    const lowerCaseName = name.toLowerCase();
-    return type.members.some((member) => member.name.toLowerCase() === lowerCaseName);
 }
 
 function parseMember(text: string, line: number): StructTypeMember | undefined {
