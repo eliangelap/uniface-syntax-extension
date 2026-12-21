@@ -94,4 +94,34 @@ suite('StructTypeHoverProvider', () => {
 
         assert.strictEqual(await hoverAt(document, character, cancelledToken), undefined);
     });
+
+    test('should return undefined without scanning blocks when the document has no @type', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            content: [
+                'entry teste',
+                '    variables',
+                '        struct vStc',
+                '    endvariables',
+                '    vStc->numero = 1',
+                'end',
+            ].join('\n'),
+            language: 'uniface',
+        });
+        let blockLookups = 0;
+        const provider = new StructTypeHoverProvider({
+            execute: () => {
+                blockLookups++;
+                return null;
+            },
+        });
+
+        const hover = provider.provideHover(
+            document,
+            new vscode.Position(4, 5),
+            new vscode.CancellationTokenSource().token
+        );
+
+        assert.strictEqual(hover, undefined);
+        assert.strictEqual(blockLookups, 0);
+    });
 });

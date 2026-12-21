@@ -5,8 +5,13 @@ import { GetVariablesFromBlock } from '../code/getVariablesFromBlock.use.case';
 import { GetStructTypeHover } from './getStructTypeHover';
 
 const WORD_PATTERN = /\$?\w+\$?/;
+const TYPE_ANNOTATION = /@type/i;
+
+type BlockFinder = Pick<GetBlockAroundPosition, 'execute'>;
 
 export class StructTypeHoverProvider implements vscode.HoverProvider {
+    constructor(private readonly blockFinder: BlockFinder = new GetBlockAroundPosition()) {}
+
     provideHover(
         document: vscode.TextDocument,
         position: vscode.Position,
@@ -16,8 +21,13 @@ export class StructTypeHoverProvider implements vscode.HoverProvider {
             return undefined;
         }
 
+        const text = document.getText();
+        if (!TYPE_ANNOTATION.test(text)) {
+            return undefined;
+        }
+
         const wordRange = document.getWordRangeAtPosition(position, WORD_PATTERN);
-        const block = wordRange && new GetBlockAroundPosition().execute(document, position);
+        const block = wordRange && this.blockFinder.execute(document, position);
 
         if (!block) {
             return undefined;
@@ -32,7 +42,7 @@ export class StructTypeHoverProvider implements vscode.HoverProvider {
             return undefined;
         }
 
-        const documentLines = document.getText().split('\n');
+        const documentLines = text.split('\n');
         const markdown = new GetStructTypeHover().execute(
             documentLines,
             position,
