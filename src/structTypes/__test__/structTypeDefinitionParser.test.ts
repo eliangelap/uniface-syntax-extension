@@ -186,6 +186,15 @@ suite('StructTypeDefinitionParser', () => {
         assert.strictEqual(registry.get('TDup')?.members[0].name, 'nm_first');
     });
 
+    test('should keep the first member when a member name is duplicated in a type', () => {
+        const registry = parse([';@type TSample {', ';    string nome', ';    numeric NOME', ';}']);
+
+        assert.deepStrictEqual(
+            registry.get('TSample')?.members.map((item) => `${item.dataType} ${item.name}`),
+            ['string nome']
+        );
+    });
+
     test('should read a two-word comment in the body as a member (documented limitation)', () => {
         const registry = parse([';@type TSample {', ';    campos opcionais', ';;   campos opcionais', ';}']);
 

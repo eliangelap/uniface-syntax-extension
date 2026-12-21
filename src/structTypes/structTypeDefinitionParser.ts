@@ -35,7 +35,7 @@ export class StructTypeDefinitionParser {
                 openType = undefined;
             } else if (openType) {
                 const member = parseMember(text, line);
-                if (member) {
+                if (member && !hasMember(openType, member.name)) {
                     openType.members.push(member);
                 }
             }
@@ -54,6 +54,11 @@ function getCodeLineFlags(lines: readonly string[]): boolean[] {
         state = getNextCodeScannerState(line, result.state);
         return result.isBlockdata || result.code.trim() !== '';
     });
+}
+
+function hasMember(type: StructType, name: string): boolean {
+    const lowerCaseName = name.toLowerCase();
+    return type.members.some((member) => member.name.toLowerCase() === lowerCaseName);
 }
 
 function parseMember(text: string, line: number): StructTypeMember | undefined {
