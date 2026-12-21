@@ -17,6 +17,42 @@ A Visual Studio Code extension for Uniface and ProcScript files. It adds languag
 - Completion for parameters and variables declared in the current block.
 - Completion for built-in ProcScript functions when typing `$`.
 - Signature help for built-in ProcScript functions and called entries, including the active parameter.
+- Member completion after `->` and hover information for `struct` parameters and variables typed with `;@type` comments (see [Struct typing](#struct-typing)).
+
+#### Struct typing
+
+Describe the shape of a struct with a `;@type` comment block anywhere in the file, then
+annotate `struct` parameters or variables with `;@type <Name>` at the end of the
+declaration line. Everything lives in comments, so the Uniface compiler ignores it.
+
+```uniface
+;@type TStcInPessoa {
+;    string      nm_pessoa
+;    numeric     nr_idade
+;    string?     genero          ; optional member
+;    TEndereco   endereco        ; nested type
+;    TTelefone[] telefones       ; repeated member, accessed as ->telefones{N}
+;}
+
+entry sampleEntry
+    params
+        struct pStcEntrada : in   ;@type TStcInPessoa
+    endparams
+    variables
+        struct vStcPessoa         ;@type TStcInPessoa
+    endvariables
+
+    vStcPessoa = pStcEntrada ; then type vStcPessoa-> to list its members
+end
+```
+
+- Member types are Uniface data types (`number` is accepted as an alias of `numeric`) or
+  the name of another `;@type`. `?` marks an optional member and `[]` a repeated one.
+- Typing `->` after an annotated struct suggests only the members of its type, following
+  nested paths and indexes such as `vStc->telefones{2}->`.
+- Hovering an annotated struct or a member in a `->` path shows its type and members.
+- Type and member names are case-insensitive. Types are scoped to the current file; a
+  type block without the closing `;}` is ignored.
 
 ### Navigation and explorer
 
