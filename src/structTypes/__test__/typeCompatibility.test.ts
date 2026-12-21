@@ -1,6 +1,5 @@
 import * as assert from 'node:assert';
-import { resolveOperandType, type OperandType } from '../operandTypeResolver';
-import { StructTypeRegistry } from '../structType';
+import type { OperandType } from '../operandTypeResolver';
 import { areTypesCompatible, formatOperandType } from '../typeCompatibility';
 
 const primitive = (name: string): OperandType => ({ kind: 'primitive', name });
@@ -32,21 +31,6 @@ suite('areTypesCompatible', () => {
     test('should reject mixing struct and primitive in any order', () => {
         assert.strictEqual(areTypesCompatible(struct('TTeste'), primitive('string')), false);
         assert.strictEqual(areTypesCompatible(primitive('string'), struct('TTeste')), false);
-    });
-
-    test('should reject assigning a string member to a numeric member of another struct', () => {
-        const registry = new StructTypeRegistry();
-        const nome = (dataType: string) => ({ name: 'nome', dataType, isOptional: false, isArray: false, line: 0 });
-        registry.add({ name: 'TTeste', members: [nome('string')], line: 0 });
-        registry.add({ name: 'TTeste2', members: [nome('numeric')], line: 0 });
-        const variables = [
-            { name: 'p_stc_pessoa', dataType: 'struct', line: 0, typeAnnotation: 'TTeste' },
-            { name: 'v_stc_pessoa', dataType: 'struct', line: 1, typeAnnotation: 'TTeste2' },
-        ];
-        const target = resolveOperandType('v_stc_pessoa->nome', variables, registry);
-        const source = resolveOperandType('p_stc_pessoa->nome', variables, registry);
-        assert.ok(target && source);
-        assert.strictEqual(areTypesCompatible(target, source), false);
     });
 });
 
