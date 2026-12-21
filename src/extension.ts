@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { CompletionItemProvider } from './completionProvider';
 import { UnifaceDefinitionProvider } from './definition/entryDefinition';
+import { StructTypeHoverProvider } from './structTypes/structTypeHoverProvider';
 import { formatterProvider } from './formatterProvider';
 import { registerGoldDecorationEvents } from './gold/goldDecorator';
 import { registerGoldInterceptor } from './gold/goldHandler';
@@ -123,6 +124,7 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.languages.registerCompletionItemProvider('uniface', new CompletionItemProvider(), '>'),
         vscode.languages.registerDocumentFormattingEditProvider('uniface', formatterProvider()),
         vscode.languages.registerDefinitionProvider('uniface', new UnifaceDefinitionProvider()),
+        vscode.languages.registerHoverProvider('uniface', new StructTypeHoverProvider()),
         vscode.languages.registerCodeActionsProvider(
             'uniface',
             new UndeclaredVariableQuickFixProvider(),

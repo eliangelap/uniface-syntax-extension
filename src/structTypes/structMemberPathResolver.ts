@@ -92,8 +92,7 @@ export function resolveVariableStructType(
     variables: DeclaredVariable[],
     registry: StructTypeRegistry,
 ): StructType | undefined {
-    const lowerCaseName = variableName.toLowerCase();
-    const declared = variables.find((item) => item.name.toLowerCase() === lowerCaseName);
+    const declared = findDeclaredVariable(variableName, variables);
     if (declared?.dataType.toLowerCase() !== 'struct' || !declared.typeAnnotation) {
         return undefined;
     }
@@ -139,3 +138,20 @@ export function resolveMember(
     return ownerType ? getMember(ownerType, memberNames[memberNames.length - 1]) : undefined;
 }
 
+
+/** Reads the word at `character` as a variable unless it is a member name (`x->word`). */
+export function parseVariableAt(lineText: string, character: number): MemberPath | null {
+    const range = findWordRange(lineText, character);
+    if (!range || PRECEDED_BY_ARROW.test(lineText.slice(0, range.start))) {
+        return null;
+    }
+    return { variableName: lineText.slice(range.start, range.end), memberNames: [] };
+}
+
+export function findDeclaredVariable(
+    variableName: string,
+    variables: DeclaredVariable[],
+): DeclaredVariable | undefined {
+    const lowerCaseName = variableName.toLowerCase();
+    return variables.find((item) => item.name.toLowerCase() === lowerCaseName);
+}

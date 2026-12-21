@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { formatStructMemberType } from './formatStructMemberType';
 import type { StructTypeMember } from './structType';
 
 export class StructMembersToCompletionItems {
@@ -9,15 +10,11 @@ export class StructMembersToCompletionItems {
                 vscode.CompletionItemKind.Field
             );
             completion.insertText = member.name;
-            completion.detail = formatMemberType(member);
+            completion.detail = formatStructMemberType(member);
             if (range) {
                 completion.range = range;
             }
             return completion;
         });
     }
-}
-
-function formatMemberType(member: StructTypeMember): string {
-    return `${member.dataType}${member.isArray ? '[]' : ''}${member.isOptional ? '?' : ''}`;
 }

@@ -2,8 +2,10 @@ import * as assert from 'node:assert';
 import type { DeclaredVariable } from '../../code/getVariablesFromBlock.use.case';
 import { StructType, StructTypeMember, StructTypeRegistry } from '../structType';
 import {
+    findDeclaredVariable,
     parseMemberAccessAt,
     parseMemberAccessBeforeCursor,
+    parseVariableAt,
     resolveMember,
     resolveMemberPathType,
     resolveStructType,
@@ -317,5 +319,44 @@ suite('resolveMemberPathType', () => {
     test('should return undefined when the path reaches a primitive member', () => {
         assert.ok(rootType);
         assert.strictEqual(resolveMemberPathType(rootType, ['nome', 'x'], registry), undefined);
+    });
+});
+
+suite('parseVariableAt', () => {
+    test('should read the standalone word at the position as a variable', () => {
+        assert.deepStrictEqual(parseVariableAt('call x(vStc)', 9), {
+            variableName: 'vStc',
+            memberNames: [],
+        });
+    });
+
+    test('should read a variable wrapped in dollar signs', () => {
+        assert.deepStrictEqual(parseVariableAt('$vStc$ = 1', 2), {
+            variableName: '$vStc$',
+            memberNames: [],
+        });
+    });
+
+    test('should return null for a member name after an arrow', () => {
+        assert.strictEqual(parseVariableAt('x->vStc', 4), null);
+        assert.strictEqual(parseVariableAt('x-> vStc', 5), null);
+    });
+
+    test('should return null when there is no word at the position', () => {
+        assert.strictEqual(parseVariableAt('x =  y', 4), null);
+    });
+});
+
+suite('findDeclaredVariable', () => {
+    const variables: DeclaredVariable[] = [
+        { name: 'vStc', dataType: 'struct', line: 0, typeAnnotation: 'TPessoa' },
+    ];
+
+    test('should find a declared variable ignoring case', () => {
+        assert.strictEqual(findDeclaredVariable('VSTC', variables), variables[0]);
+    });
+
+    test('should return undefined for an undeclared variable', () => {
+        assert.strictEqual(findDeclaredVariable('vOther', variables), undefined);
     });
 });
