@@ -1,6 +1,7 @@
 import * as assert from 'node:assert';
 import { getMember } from '../structType';
 import { StructTypeDefinitionParser } from '../structTypeDefinitionParser';
+import { ProcLinesScanner, scanProcLines } from '../../util/procCodeScanner';
 
 function parse(lines: string[]) {
     return new StructTypeDefinitionParser().execute(lines);
@@ -196,7 +197,12 @@ suite('StructTypeDefinitionParser', () => {
     });
 
     test('should read a two-word comment in the body as a member (documented limitation)', () => {
-        const registry = parse([';@type TSample {', ';    campos opcionais', ';;   campos opcionais', ';}']);
+        const registry = parse([
+            ';@type TSample {',
+            ';    campos opcionais',
+            ';;   campos opcionais',
+            ';}',
+        ]);
 
         assert.deepStrictEqual(
             registry.get('TSample')?.members.map((member) => [member.dataType, member.name]),
@@ -277,5 +283,54 @@ suite('StructTypeDefinitionParser', () => {
             registry.getAll().map((type) => type.name),
             ['TFirst', 'TSecond']
         );
+    });
+
+    test('should scan the document lines a single time per execution', () => {
+        const scannedInputs: (readonly string[])[] = [];
+        const spyScanner: ProcLinesScanner = (lines) => {
+            scannedInputs.push(lines);
+            return scanProcLines(lines);
+        };
+        const lines = [';@type TSample {', ';  string name', ';}', 'x = 1'];
+
+        const registry = new StructTypeDefinitionParser(spyScanner).execute(lines);
+
+        assert.deepStrictEqual(scannedInputs, [lines]);
+        assert.ok(registry.get('TSample'));
+    });
+
+    test('should keep the type open across a line continued from a comment', () => {
+        const registry = parse([
+            ';@type TSample {',
+            ';  string name ; note %\\',
+            'continued note.',
+            ';  numeric age',
+            ';}',
+        ]);
+
+        assert.deepStrictEqual(
+            registry.get('TSample')?.members.map((member) => member.name),
+            ['name', 'age']
+        );
+    });
+
+    test('should not parse a line continued from a comment as a member', () => {
+        const registry = parse([
+            ';@type TS {',
+            ';  string name ; nota %\\',
+            'continued note',
+            ';}',
+        ]);
+
+        assert.deepStrictEqual(
+            registry.get('TS')?.members.map((member) => member.name),
+            ['name']
+        );
+    });
+
+    test('should not open a type on a line continued from a comment', () => {
+        const registry = parse(['; nota %\\', '@type TS {', ';  string name', ';}']);
+
+        assert.strictEqual(registry.get('TS'), undefined);
     });
 });

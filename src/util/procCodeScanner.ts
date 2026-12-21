@@ -5,6 +5,8 @@ export interface CodeScannerState {
     isInsideInterpolation: boolean;
     interpolationStringDelimiter: StringDelimiter;
     blockdataDelimiter: string | null;
+    /** A comment is open at the end of the line; a `%\\` marker carries it to the next line. */
+    isInsideComment: boolean;
 }
 
 export interface CodeScanResult {
@@ -12,6 +14,10 @@ export interface CodeScanResult {
     state: CodeScannerState;
     isBlockdata: boolean;
     commentStart: number | null;
+    /** Comment text without the leading `;`; a continued comment line is entirely comment. */
+    comment: string | null;
+    /** The line continues a comment from the previous line through a `%\\` marker. */
+    isContinuedComment: boolean;
 }
 
 export function createCodeScannerState(): CodeScannerState {
@@ -20,6 +26,7 @@ export function createCodeScannerState(): CodeScannerState {
         isInsideInterpolation: false,
         interpolationStringDelimiter: null,
         blockdataDelimiter: null,
+        isInsideComment: false,
     };
 }
 
@@ -29,12 +36,28 @@ export function getNextCodeScannerState(line: string, state: CodeScannerState): 
         : createCodeScannerState();
 }
 
+export type ScannedProcLine = Pick<
+    CodeScanResult,
+    'code' | 'comment' | 'isBlockdata' | 'isContinuedComment'
+>;
+
+export type ProcLinesScanner = (lines: readonly string[]) => ScannedProcLine[];
+
+/** Scans the lines once, carrying the scanner state from one line to the next. */
+export const scanProcLines: ProcLinesScanner = (lines) =>
+    scanLines(lines).map(({ code, comment, isBlockdata, isContinuedComment }) => ({
+        code,
+        comment,
+        isBlockdata,
+        isContinuedComment,
+    }));
+
 export function getCodeOutsideStringsAndCommentsLines(lines: readonly string[]): string[] {
-    return scanLines(lines).map((result) => result.code);
+    return scanProcLines(lines).map((line) => line.code);
 }
 
 export function getCommentOutsideStringsLines(lines: readonly string[]): (string | null)[] {
-    return scanLines(lines).map((result, index) => getCommentText(lines[index], result));
+    return scanProcLines(lines).map((line) => line.comment);
 }
 
 function scanLines(lines: readonly string[]): CodeScanResult[] {
@@ -51,25 +74,19 @@ export function getCommentOutsideStrings(
     line: string,
     state: CodeScannerState = createCodeScannerState()
 ): string | null {
-    return getCommentText(line, getCodeOutsideStringsAndComments(line, state));
+    return getCodeOutsideStringsAndComments(line, state).comment;
 }
 
-function getCommentText(line: string, result: CodeScanResult): string | null {
-    return result.commentStart === null ? null : line.slice(result.commentStart + 1);
+/** Scans the lines up to `lineNumber` and returns that line, or `undefined` when it is out of range. */
+export function scanProcLineAt(
+    lines: readonly string[],
+    lineNumber: number
+): ScannedProcLine | undefined {
+    return lineNumber < 0 ? undefined : scanProcLines(lines.slice(0, lineNumber + 1))[lineNumber];
 }
 
 export function isBlockdataLine(lines: readonly string[], lineNumber: number): boolean {
-    let state = createCodeScannerState();
-
-    for (let index = 0; index <= lineNumber && index < lines.length; index++) {
-        const result = getCodeOutsideStringsAndComments(lines[index], state);
-        if (index === lineNumber) {
-            return result.isBlockdata;
-        }
-        state = getNextCodeScannerState(lines[index], result.state);
-    }
-
-    return false;
+    return scanProcLineAt(lines, lineNumber)?.isBlockdata ?? false;
 }
 
 export function getUnifaceStringEscapeLength(
@@ -97,6 +114,17 @@ export function getCodeOutsideStringsAndComments(
     let isBlockdata = blockdataDelimiter !== null;
     let commentStart: number | null = null;
 
+    if (initialState.isInsideComment) {
+        return {
+            code: ' '.repeat(line.length),
+            isBlockdata: false,
+            commentStart: null,
+            comment: line,
+            isContinuedComment: true,
+            state: { ...createCodeScannerState(), isInsideComment: true },
+        };
+    }
+
     if (blockdataDelimiter) {
         const isClosingLine = line.trim() === blockdataDelimiter;
 
@@ -104,10 +132,10 @@ export function getCodeOutsideStringsAndComments(
             code: ' '.repeat(line.length),
             isBlockdata: true,
             commentStart: null,
+            comment: null,
+            isContinuedComment: false,
             state: {
-                stringDelimiter: null,
-                isInsideInterpolation: false,
-                interpolationStringDelimiter: null,
+                ...createCodeScannerState(),
                 blockdataDelimiter: isClosingLine ? null : blockdataDelimiter,
             },
         };
@@ -210,8 +238,11 @@ export function getCodeOutsideStringsAndComments(
             isInsideInterpolation,
             interpolationStringDelimiter,
             blockdataDelimiter,
+            isInsideComment: commentStart !== null,
         },
         isBlockdata,
         commentStart,
+        comment: commentStart === null ? null : line.slice(commentStart + 1),
+        isContinuedComment: false,
     };
 }

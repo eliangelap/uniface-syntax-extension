@@ -1,10 +1,7 @@
 import { variableRegex } from '../regExpConstants';
 import { BlockCode } from './getBlockAroundPosition.use.case';
 import { DeclaredItem } from './types/declaredModule';
-import {
-    getCodeOutsideStringsAndCommentsLines,
-    getCommentOutsideStringsLines,
-} from '../util/procCodeScanner';
+import { ProcLinesScanner, scanProcLines } from '../util/procCodeScanner';
 import { getTypeAnnotation, withTypeAnnotation } from './typeAnnotation';
 
 export interface DeclaredVariable extends DeclaredItem {
@@ -13,16 +10,17 @@ export interface DeclaredVariable extends DeclaredItem {
 }
 
 export class GetVariablesFromBlock {
+    constructor(private readonly scanLines: ProcLinesScanner = scanProcLines) {}
+
     public execute = (block: BlockCode): DeclaredVariable[] => {
         let inVariableBlock = false;
         const variables: DeclaredVariable[] = [];
         const blockStartLine = block.startLine;
 
-        const codeLines = getCodeOutsideStringsAndCommentsLines(block.lines);
-        const commentLines = getCommentOutsideStringsLines(block.lines);
+        const scannedLines = this.scanLines(block.lines);
 
-        for (let i = 0; i < codeLines.length; i++) {
-            const line = codeLines[i].trim();
+        for (let i = 0; i < scannedLines.length; i++) {
+            const line = scannedLines[i].code.trim();
             if (/^variables\b(?:\s*;.*)?$/i.test(line)) {
                 inVariableBlock = true;
                 continue;
@@ -40,7 +38,7 @@ export class GetVariablesFromBlock {
                 ...this.extractVariables(
                     line,
                     blockStartLine + i,
-                    getTypeAnnotation(commentLines[i])
+                    getTypeAnnotation(scannedLines[i].comment)
                 )
             );
         }
@@ -69,7 +67,10 @@ export class GetVariablesFromBlock {
 
         for (const name of variableNames) {
             variables.push(
-                withTypeAnnotation({ dataType: varMatch[1], name, line: lineNumber }, typeAnnotation)
+                withTypeAnnotation(
+                    { dataType: varMatch[1], name, line: lineNumber },
+                    typeAnnotation
+                )
             );
         }
 

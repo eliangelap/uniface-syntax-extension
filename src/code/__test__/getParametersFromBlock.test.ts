@@ -1,4 +1,5 @@
 import * as assert from 'node:assert';
+import { ProcLinesScanner, scanProcLines } from '../../util/procCodeScanner';
 import { GetParametersFromBlock } from '../getParametersFromBlock.use.case';
 
 suite('GetParametersFromBlock', () => {
@@ -99,7 +100,11 @@ suite('GetParametersFromBlock', () => {
         assert.deepStrictEqual(parameters, [{ dataType: 'string', name: 'pDsTexto', line: 1 }]);
     });
     test('accepts whitespace between the comment marker and the type annotation', () => {
-        const block = buildBlock(['params', '    struct pStcA : in ; @type TEndereco', 'endparams']);
+        const block = buildBlock([
+            'params',
+            '    struct pStcA : in ; @type TEndereco',
+            'endparams',
+        ]);
 
         const parameters = new GetParametersFromBlock().execute(block);
 
@@ -128,5 +133,38 @@ suite('GetParametersFromBlock', () => {
         assert.deepStrictEqual(parameters, [
             { dataType: 'struct', name: 'pStcPessoa', line: 27, typeAnnotation: 'TStcInPessoa' },
         ]);
+    });
+
+    suite('with a declaration continued from a comment', () => {
+        const lines = [
+            'params',
+            '    string a : in ; note %\\',
+            '    string ignored : in',
+            '    string b : in ;@type TB',
+            'endparams',
+        ];
+        const block = { text: lines.join('\n'), startLine: 0, lines };
+
+        test('scans the block lines a single time', () => {
+            const scannedInputs: (readonly string[])[] = [];
+            const spyScanner: ProcLinesScanner = (scannedLines) => {
+                scannedInputs.push(scannedLines);
+                return scanProcLines(scannedLines);
+            };
+
+            const parameters = new GetParametersFromBlock(spyScanner).execute(block);
+
+            assert.deepStrictEqual(scannedInputs, [lines]);
+            assert.strictEqual(parameters.length, 2);
+        });
+
+        test('ignores the declaration on the continued line', () => {
+            const parameters = new GetParametersFromBlock().execute(block);
+
+            assert.deepStrictEqual(parameters, [
+                { dataType: 'string', name: 'a', line: 1 },
+                { dataType: 'string', name: 'b', line: 3, typeAnnotation: 'TB' },
+            ]);
+        });
     });
 });

@@ -1,10 +1,5 @@
 import { variableTypes } from '../regExpConstants';
-import {
-    createCodeScannerState,
-    getCodeOutsideStringsAndComments,
-    getCommentOutsideStringsLines,
-    getNextCodeScannerState,
-} from '../util/procCodeScanner';
+import { ProcLinesScanner, ScannedProcLine, scanProcLines } from '../util/procCodeScanner';
 import { StructType, StructTypeMember, StructTypeRegistry } from './structType';
 
 const openingRegex = /^@type\s+(\w+)\s*\{\s*(?:;.*)?$/i;
@@ -13,19 +8,23 @@ const memberRegex = /^(\w+)((?:\?|\[\])*)\s+(\w+)\s*(?:;.*)?$/;
 const typeAliases: Record<string, string> = { number: 'numeric' };
 
 export class StructTypeDefinitionParser {
+    constructor(private readonly scanLines: ProcLinesScanner = scanProcLines) {}
+
     execute(lines: readonly string[]): StructTypeRegistry {
         const registry = new StructTypeRegistry();
-        const codeLineFlags = getCodeLineFlags(lines);
-        const comments = getCommentOutsideStringsLines(lines);
         let openType: StructType | undefined;
 
-        comments.forEach((comment, line) => {
-            if (codeLineFlags[line]) {
+        this.scanLines(lines).forEach((scannedLine, line) => {
+            if (isCodeLine(scannedLine)) {
                 openType = undefined;
                 return;
             }
 
-            const text = comment?.trim() ?? '';
+            if (scannedLine.isContinuedComment) {
+                return;
+            }
+
+            const text = scannedLine.comment?.trim() ?? '';
             const opening = openingRegex.exec(text);
 
             if (opening) {
@@ -46,14 +45,8 @@ export class StructTypeDefinitionParser {
 }
 
 /** A line counts as code when it has code outside comments or belongs to a blockdata. */
-function getCodeLineFlags(lines: readonly string[]): boolean[] {
-    let state = createCodeScannerState();
-
-    return lines.map((line) => {
-        const result = getCodeOutsideStringsAndComments(line, state);
-        state = getNextCodeScannerState(line, result.state);
-        return result.isBlockdata || result.code.trim() !== '';
-    });
+function isCodeLine({ code, isBlockdata }: ScannedProcLine): boolean {
+    return isBlockdata || code.trim() !== '';
 }
 
 function hasMember(type: StructType, name: string): boolean {

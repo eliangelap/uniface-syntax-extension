@@ -1,4 +1,5 @@
 import * as assert from 'node:assert';
+import { ProcLinesScanner, scanProcLines } from '../../util/procCodeScanner';
 import { GetVariablesFromBlock } from '../getVariablesFromBlock.use.case';
 
 suite('GetVariablesFromBlock', () => {
@@ -81,7 +82,10 @@ suite('GetVariablesFromBlock', () => {
 
         const variables = new GetVariablesFromBlock().execute(block);
 
-        assert.deepStrictEqual(variables.map((variable) => variable.name), ['actualValue']);
+        assert.deepStrictEqual(
+            variables.map((variable) => variable.name),
+            ['actualValue']
+        );
     });
     const buildBlock = (lines: string[]) => ({ text: lines.join('\n'), startLine: 0, lines });
 
@@ -145,7 +149,11 @@ suite('GetVariablesFromBlock', () => {
         assert.deepStrictEqual(variables, [{ dataType: 'string', name: 'vDsTexto', line: 1 }]);
     });
     test('accepts whitespace between the comment marker and the type annotation', () => {
-        const block = buildBlock(['variables', '    struct vStcA ; @type TEndereco', 'endvariables']);
+        const block = buildBlock([
+            'variables',
+            '    struct vStcA ; @type TEndereco',
+            'endvariables',
+        ]);
 
         const variables = new GetVariablesFromBlock().execute(block);
 
@@ -174,5 +182,38 @@ suite('GetVariablesFromBlock', () => {
         assert.deepStrictEqual(variables, [
             { dataType: 'struct', name: 'vStcPessoa', line: 27, typeAnnotation: 'TStcInPessoa' },
         ]);
+    });
+
+    suite('with a declaration continued from a comment', () => {
+        const lines = [
+            'variables',
+            '    string a ; note %\\',
+            '    string ignored',
+            '    string b ;@type TB',
+            'endvariables',
+        ];
+        const block = { text: lines.join('\n'), startLine: 0, lines };
+
+        test('scans the block lines a single time', () => {
+            const scannedInputs: (readonly string[])[] = [];
+            const spyScanner: ProcLinesScanner = (scannedLines) => {
+                scannedInputs.push(scannedLines);
+                return scanProcLines(scannedLines);
+            };
+
+            const variables = new GetVariablesFromBlock(spyScanner).execute(block);
+
+            assert.deepStrictEqual(scannedInputs, [lines]);
+            assert.strictEqual(variables.length, 2);
+        });
+
+        test('ignores the declaration on the continued line', () => {
+            const variables = new GetVariablesFromBlock().execute(block);
+
+            assert.deepStrictEqual(variables, [
+                { dataType: 'string', name: 'a', line: 1 },
+                { dataType: 'string', name: 'b', line: 3, typeAnnotation: 'TB' },
+            ]);
+        });
     });
 });

@@ -45,8 +45,7 @@ suite('ProcCodeSanitizer', () => {
     });
 
     test('preserves code in interpolated procfunctions while masking their string arguments', () => {
-        const code =
-            'v_st_retorno->NR_TELEFONE = "(%%$item("CD_DDD", v_ls_retorno)%%%)"';
+        const code = 'v_st_retorno->NR_TELEFONE = "(%%$item("CD_DDD", v_ls_retorno)%%%)"';
         const sanitized = new ProcCodeSanitizer().sanitize(code);
 
         assert.strictEqual(sanitized.length, code.length);
@@ -81,7 +80,9 @@ suite('ProcCodeSanitizer', () => {
         const lines = ['dsTexto: blockdata +', 'undeclaredValue = 1', '+', 'actualValue = 1'];
         const sanitizedLines = new ProcCodeSanitizer().sanitizeLines(lines);
 
-        assert.ok(sanitizedLines.slice(0, 3).every((line) => !/undeclaredValue|blockdata/.test(line)));
+        assert.ok(
+            sanitizedLines.slice(0, 3).every((line) => !/undeclaredValue|blockdata/.test(line))
+        );
         assert.match(sanitizedLines[3], /actualValue/);
     });
 
@@ -121,5 +122,27 @@ suite('ProcCodeSanitizer', () => {
             [{ name: 'missingDouble', start: 22 }],
             [{ name: 'missingSingle', start: 22 }],
         ]);
+    });
+
+    test('ignores interpolations on a line continued from a comment', () => {
+        const lines = ['; nota %\\', 'message "%%ignoredValue%%%"', 'message "%%usedValue%%%"'];
+
+        const references = new ProcCodeSanitizer().getInterpolatedVariables(lines);
+
+        assert.deepStrictEqual(references, [[], [], [{ name: 'usedValue', start: 11 }]]);
+    });
+
+    test('masks the code of a line continued from a comment', () => {
+        const lines = ['x = 1 ; nota %\\', 'y = z'];
+
+        assert.deepStrictEqual(new ProcCodeSanitizer().sanitizeLines(lines)[1], '     ');
+    });
+
+    test('resets the string state after a line continued from a comment', () => {
+        const lines = ['x = "%%$ a ; b %\\', 'c', 'message "%%vUsed%%%"'];
+
+        const references = new ProcCodeSanitizer().getInterpolatedVariables(lines);
+
+        assert.deepStrictEqual(references[2], [{ name: 'vUsed', start: 11 }]);
     });
 });

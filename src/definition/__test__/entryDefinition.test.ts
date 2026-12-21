@@ -62,25 +62,46 @@ suite('UnifaceDefinitionProvider', () => {
 
     test('ignores calls in strings and keeps calls after semicolons in strings', async () => {
         const document = await vscode.workspace.openTextDocument({
-            content: 'entry targetEntry\nend\nmessage "call targetEntry"\nmessage ";" call targetEntry\n',
+            content:
+                'entry targetEntry\nend\nmessage "call targetEntry"\nmessage ";" call targetEntry\n',
             language: 'uniface',
         });
         const provider = new UnifaceDefinitionProvider();
         const token = new vscode.CancellationTokenSource().token;
 
-        assert.strictEqual(provider.provideDefinition(document, new vscode.Position(2, 18), token), null);
+        assert.strictEqual(
+            provider.provideDefinition(document, new vscode.Position(2, 18), token),
+            null
+        );
         assert.ok(provider.provideDefinition(document, new vscode.Position(3, 23), token));
     });
 
     test('ignores calls inside blockdata', async () => {
         const document = await vscode.workspace.openTextDocument({
-            content: 'entry targetEntry\nend\nentry callerEntry\ndsTexto: blockdata @\ncall targetEntry\n@\nend',
+            content:
+                'entry targetEntry\nend\nentry callerEntry\ndsTexto: blockdata @\ncall targetEntry\n@\nend',
             language: 'uniface',
         });
 
         const definition = new UnifaceDefinitionProvider().provideDefinition(
             document,
             new vscode.Position(4, 9),
+            new vscode.CancellationTokenSource().token
+        );
+
+        assert.strictEqual(definition, null);
+    });
+
+    test('ignores calls on a line continued from a comment', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            content:
+                'entry targetEntry\nend\nentry callerEntry\n; nota %\\\ncall targetEntry\nend\n',
+            language: 'uniface',
+        });
+
+        const definition = new UnifaceDefinitionProvider().provideDefinition(
+            document,
+            new vscode.Position(4, 7),
             new vscode.CancellationTokenSource().token
         );
 

@@ -76,15 +76,20 @@ class UnifaceFormatter {
             const trimmed = line.trim();
 
             const isBlank = trimmed === '';
+            const isContinuation = trimmed.endsWith('%\\');
 
             if (this.handleBlankLine(isBlank)) {
+                continue;
+            }
+            if (scannerResult.isContinuedComment) {
+                this.addFormattedLine(trimmed);
+                this.updateContinuationState(isContinuation);
                 continue;
             }
             if (this.handleDefineDirective(trimmed)) {
                 continue;
             }
 
-            const isContinuation = trimmed.endsWith('%\\');
             const isSingleLineIf = this.isSingleLineIf(trimmed);
 
             this.adjustDepthForEnd(trimmed);

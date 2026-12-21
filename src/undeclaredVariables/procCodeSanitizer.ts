@@ -37,6 +37,12 @@ export class ProcCodeSanitizer {
             const scannerResult = getCodeOutsideStringsAndComments(line, scannerState);
             scannerState = getNextCodeScannerState(line, scannerResult.state);
 
+            if (scannerResult.isContinuedComment) {
+                delimiter = null;
+                isInsideInterpolation = false;
+                return [];
+            }
+
             if (scannerResult.isBlockdata) {
                 return [];
             }
@@ -58,21 +64,19 @@ export class ProcCodeSanitizer {
         line: string,
         initialState: CodeScannerState
     ): { code: string; state: CodeScannerState } {
-        const codeOutsideStringsAndComments = getCodeOutsideStringsAndComments(
-            line,
-            initialState
-        );
+        const codeOutsideStringsAndComments = getCodeOutsideStringsAndComments(line, initialState);
 
         return {
             state: codeOutsideStringsAndComments.state,
             code: codeOutsideStringsAndComments.code
-            .replace(/<[A-Za-z_]\w*>/g, (constant) => ' '.repeat(constant.length))
-            .replace(/\b[A-Za-z_]\w*\.[A-Za-z_]\w*(?:\/init\b)?\b(?!\s*\[)/gi, (entityField) =>
-                ' '.repeat(entityField.length)
-            )
-            .replace(/(->\s*)([A-Za-z_]\w*)/g, (_access, operator, field) =>
-                `${operator}${' '.repeat(field.length)}`
-            ),
+                .replace(/<[A-Za-z_]\w*>/g, (constant) => ' '.repeat(constant.length))
+                .replace(/\b[A-Za-z_]\w*\.[A-Za-z_]\w*(?:\/init\b)?\b(?!\s*\[)/gi, (entityField) =>
+                    ' '.repeat(entityField.length)
+                )
+                .replace(
+                    /(->\s*)([A-Za-z_]\w*)/g,
+                    (_access, operator, field) => `${operator}${' '.repeat(field.length)}`
+                ),
         };
     }
 
@@ -121,11 +125,7 @@ export class ProcCodeSanitizer {
             }
 
             if (isInsideInterpolation) {
-                if (
-                    character === '%' &&
-                    line[index + 1] === '%' &&
-                    line[index + 2] === '%'
-                ) {
+                if (character === '%' && line[index + 1] === '%' && line[index + 2] === '%') {
                     isInsideInterpolation = false;
                     index += 2;
                 }
@@ -178,5 +178,4 @@ export class ProcCodeSanitizer {
             start: expressionStart + reference.index + reference[0].indexOf(reference[1]),
         };
     }
-
 }

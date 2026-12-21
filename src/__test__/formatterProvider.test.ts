@@ -140,7 +140,12 @@ suite('UnifaceFormatterProvider', () => {
 
     test('recognizes a single-line if with a Uniface escaped quote', async () => {
         const document = await vscode.workspace.openTextDocument({
-            content: ['entry valid', 'if (value = "%%" )") message "ready"', 'nextValue = 1', 'end'].join('\n'),
+            content: [
+                'entry valid',
+                'if (value = "%%" )") message "ready"',
+                'nextValue = 1',
+                'end',
+            ].join('\n'),
             language: 'uniface',
         });
 
@@ -150,7 +155,15 @@ suite('UnifaceFormatterProvider', () => {
             cancellationToken
         );
 
-        assert.strictEqual(edits?.[0].newText, ['entry valid', '\tif (value = "%%" )") message "ready"', '\tnextValue = 1', 'end'].join('\n'));
+        assert.strictEqual(
+            edits?.[0].newText,
+            [
+                'entry valid',
+                '\tif (value = "%%" )") message "ready"',
+                '\tnextValue = 1',
+                'end',
+            ].join('\n')
+        );
     });
 
     test('indents selectcase branches and their bodies', async () => {
@@ -289,4 +302,59 @@ suite('UnifaceFormatterProvider', () => {
             ].join('\n')
         );
     });
+
+    test('does not indent after a block start on a line continued from a comment', async () => {
+        const formatted = await format([
+            'entry valid',
+            'value = 1 ; nota %\\',
+            'if (x)',
+            'value = 2',
+            'end',
+        ]);
+
+        assert.strictEqual(
+            formatted,
+            ['entry valid', '\tvalue = 1 ; nota %\\', '\t\tif (x)', '\tvalue = 2', 'end'].join('\n')
+        );
+    });
+
+    test('does not outdent for a block end on a line continued from a comment', async () => {
+        const formatted = await format([
+            'entry valid',
+            'if (a)',
+            '; nota %\\',
+            'endif',
+            'value = 1',
+            'endif',
+            'end',
+        ]);
+
+        assert.strictEqual(
+            formatted,
+            [
+                'entry valid',
+                '\tif (a)',
+                '\t\t; nota %\\',
+                '\t\t\tendif',
+                '\t\tvalue = 1',
+                '\tendif',
+                'end',
+            ].join('\n')
+        );
+    });
 });
+
+async function format(lines: string[]): Promise<string | undefined> {
+    const document = await vscode.workspace.openTextDocument({
+        content: lines.join('\n'),
+        language: 'uniface',
+    });
+
+    const edits = await formatterProvider().provideDocumentFormattingEdits(
+        document,
+        { insertSpaces: true, tabSize: 4 },
+        cancellationToken
+    );
+
+    return edits?.[0].newText;
+}

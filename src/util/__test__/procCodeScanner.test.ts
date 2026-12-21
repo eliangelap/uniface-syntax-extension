@@ -6,6 +6,8 @@ import {
     getCommentOutsideStrings,
     getCommentOutsideStringsLines,
     isBlockdataLine,
+    scanProcLineAt,
+    scanProcLines,
 } from '../procCodeScanner';
 
 suite('ProcCodeScanner blockdata', () => {
@@ -107,5 +109,140 @@ suite('ProcCodeScanner comments', () => {
             null,
             '@type TPessoa',
         ]);
+    });
+});
+
+suite('ProcCodeScanner comment continuation', () => {
+    test('treats the whole line after a comment ending with a continuation marker as comment', () => {
+        const lines = ['    ; exemplo comentado %\\', '    vStc->idade = pStc->nome'];
+
+        assert.deepStrictEqual(getCodeOutsideStringsAndCommentsLines(lines), [
+            ' '.repeat(lines[0].length),
+            ' '.repeat(lines[1].length),
+        ]);
+        assert.deepStrictEqual(getCommentOutsideStringsLines(lines), [
+            ' exemplo comentado %\\',
+            '    vStc->idade = pStc->nome',
+        ]);
+    });
+
+    test('continues a trailing comment of a code line into the next line', () => {
+        const lines = ['x = 1 ; nota %\\', 'y = 2'];
+
+        assert.deepStrictEqual(getCodeOutsideStringsAndCommentsLines(lines), [
+            'x = 1'.padEnd(lines[0].length),
+            '     ',
+        ]);
+        assert.deepStrictEqual(getCommentOutsideStringsLines(lines), [' nota %\\', 'y = 2']);
+    });
+
+    test('chains the comment while continued lines keep ending with the marker', () => {
+        const lines = ['; a %\\', 'b = 1 %\\', 'c = 2', 'd = 3'];
+
+        assert.deepStrictEqual(getCodeOutsideStringsAndCommentsLines(lines), [
+            '      ',
+            '        ',
+            '     ',
+            'd = 3',
+        ]);
+        assert.deepStrictEqual(getCommentOutsideStringsLines(lines), [
+            ' a %\\',
+            'b = 1 %\\',
+            'c = 2',
+            null,
+        ]);
+    });
+
+    test('ends the comment continuation at an empty line', () => {
+        const lines = ['; a %\\', '', 'b = 1'];
+
+        assert.deepStrictEqual(getCodeOutsideStringsAndCommentsLines(lines), [
+            '      ',
+            '',
+            'b = 1',
+        ]);
+        assert.deepStrictEqual(getCommentOutsideStringsLines(lines), [' a %\\', '', null]);
+    });
+
+    test('does not continue a comment when the marker is not at the end of the line', () => {
+        const lines = ['; a %\\ b', 'c = 1'];
+
+        assert.deepStrictEqual(getCodeOutsideStringsAndCommentsLines(lines)[1], 'c = 1');
+    });
+
+    test('keeps a continued comment line out of blockdata detection', () => {
+        const lines = ['; a %\\', 'dsTexto: blockdata +', 'entry x'];
+
+        assert.deepStrictEqual(getCodeOutsideStringsAndCommentsLines(lines)[2], 'entry x');
+        assert.strictEqual(isBlockdataLine(lines, 1), false);
+    });
+});
+
+suite('ProcCodeScanner scanProcLines', () => {
+    test('returns code, comment and blockdata flag of every line in a single pass', () => {
+        const lines = [
+            'x = "a;b" ; note %\\',
+            'continued',
+            'dsTexto: blockdata +',
+            ';inside',
+            '+',
+            'y = 1',
+        ];
+
+        assert.deepStrictEqual(scanProcLines(lines), [
+            {
+                code: 'x =      '.padEnd(lines[0].length),
+                comment: ' note %\\',
+                isBlockdata: false,
+                isContinuedComment: false,
+            },
+            {
+                code: '         ',
+                comment: 'continued',
+                isBlockdata: false,
+                isContinuedComment: true,
+            },
+            {
+                code: 'dsTexto: '.padEnd(lines[2].length),
+                comment: null,
+                isBlockdata: true,
+                isContinuedComment: false,
+            },
+            { code: '       ', comment: null, isBlockdata: true, isContinuedComment: false },
+            { code: ' ', comment: null, isBlockdata: true, isContinuedComment: false },
+            { code: 'y = 1', comment: null, isBlockdata: false, isContinuedComment: false },
+        ]);
+    });
+
+    test('keeps the line wrappers consistent with the single pass', () => {
+        const lines = ['a = 1 ; c', "b = 'x;y'"];
+        const scanned = scanProcLines(lines);
+
+        assert.deepStrictEqual(
+            getCodeOutsideStringsAndCommentsLines(lines),
+            scanned.map((line) => line.code)
+        );
+        assert.deepStrictEqual(
+            getCommentOutsideStringsLines(lines),
+            scanned.map((line) => line.comment)
+        );
+    });
+});
+
+suite('ProcCodeScanner scanProcLineAt', () => {
+    const lines = ['x = 1 ; nota %\\', 'call target', 'dsTexto: blockdata +', 'text', '+'];
+
+    test('returns the scanned line carrying the state of the previous lines', () => {
+        assert.deepStrictEqual(scanProcLineAt(lines, 1), {
+            code: '           ',
+            comment: 'call target',
+            isBlockdata: false,
+            isContinuedComment: true,
+        });
+        assert.strictEqual(scanProcLineAt(lines, 3)?.isBlockdata, true);
+    });
+
+    test('returns undefined for a line outside the document', () => {
+        assert.strictEqual(scanProcLineAt(lines, lines.length), undefined);
     });
 });

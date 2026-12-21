@@ -41,8 +41,7 @@ suite('GetEntriesCompletionList', () => {
 
     test('matches entries case-insensitively and replaces the typed call prefix', async () => {
         const document = await vscode.workspace.openTextDocument({
-            content:
-                'entry PL_CORRIGE_CEP\nend\nentry plGetCoordenadas\nend\ncall pl\ncall PL\n',
+            content: 'entry PL_CORRIGE_CEP\nend\nentry plGetCoordenadas\nend\ncall pl\ncall PL\n',
             language: 'uniface',
         });
         const completionList = new GetEntriesCompletionList();
@@ -59,7 +58,10 @@ suite('GetEntriesCompletionList', () => {
                 ['PL_CORRIGE_CEP', 'plGetCoordenadas']
             );
             assert.ok(
-                completions.every((completion) => completion.filterText === completion.label.toString().toLowerCase())
+                completions.every(
+                    (completion) =>
+                        completion.filterText === completion.label.toString().toLowerCase()
+                )
             );
             assert.ok(
                 completions.every(
@@ -95,13 +97,21 @@ suite('GetEntriesCompletionList', () => {
 
         const completionList = new GetEntriesCompletionList();
 
-        assert.deepStrictEqual(
-            completionList.execute(document, new vscode.Position(2, 19)),
-            []
+        assert.deepStrictEqual(completionList.execute(document, new vscode.Position(2, 19)), []);
+        assert.deepStrictEqual(completionList.execute(document, new vscode.Position(3, 13)), []);
+    });
+
+    test('does not list entries for a call on a line continued from a comment', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            content: 'entry targetEntry\nend\n; nota %\\\ncall \n',
+            language: 'uniface',
+        });
+
+        const completions = new GetEntriesCompletionList().execute(
+            document,
+            new vscode.Position(3, 5)
         );
-        assert.deepStrictEqual(
-            completionList.execute(document, new vscode.Position(3, 13)),
-            []
-        );
+
+        assert.deepStrictEqual(completions, []);
     });
 });

@@ -18,18 +18,17 @@ export class VariableUsageAnalyzer {
         let state = createCodeScannerState();
 
         for (const line of blockLines) {
-            const trimmedLine = line.trim();
+            const scanResult = getCodeOutsideStringsAndComments(line, state);
+            state = getNextCodeScannerState(line, scanResult.state);
+            const code = scanResult.code;
 
             if (!isAfterVariablesBlock) {
-                if (/^endvariables\b(?:\s*;.*)?$/i.test(trimmedLine)) {
+                if (/^endvariables$/i.test(code.trim())) {
                     isAfterVariablesBlock = true;
                 }
                 continue;
             }
 
-            const scanResult = getCodeOutsideStringsAndComments(line, state);
-            state = getNextCodeScannerState(line, scanResult.state);
-            const code = scanResult.code;
             const tokenRegex = /\b[A-Za-z_]\w*\b/g;
             let token: RegExpExecArray | null;
             while ((token = tokenRegex.exec(code)) !== null) {

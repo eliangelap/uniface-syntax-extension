@@ -1,6 +1,9 @@
 import * as assert from 'node:assert';
 import * as vscode from 'vscode';
-import { DocumentAnalysisSnapshot, DocumentAnalysisSnapshotBuilder } from '../../util/documentAnalysisSnapshot';
+import {
+    DocumentAnalysisSnapshot,
+    DocumentAnalysisSnapshotBuilder,
+} from '../../util/documentAnalysisSnapshot';
 import { TypeMismatchAnalyzer } from '../typeMismatchAnalyzer';
 import {
     TypeMismatchDiagnosticPublisherContract,
@@ -37,8 +40,14 @@ const typeDefinitions = [
     '',
 ];
 
-async function createSnapshot(lines: string[], language = 'uniface'): Promise<DocumentAnalysisSnapshot> {
-    const document = await vscode.workspace.openTextDocument({ content: lines.join('\n'), language });
+async function createSnapshot(
+    lines: string[],
+    language = 'uniface'
+): Promise<DocumentAnalysisSnapshot> {
+    const document = await vscode.workspace.openTextDocument({
+        content: lines.join('\n'),
+        language,
+    });
     return new DocumentAnalysisSnapshotBuilder().build(document);
 }
 
@@ -176,7 +185,15 @@ suite('TypeMismatchAnalyzer', () => {
 
     test('publishes no issues when the document declares no struct types', async () => {
         const publisher = analyze(
-            await createSnapshot(['entry plTeste', '\tvariables', '\t\tstring a', '\t\tnumeric b', '\tendvariables', '\ta = b', 'end'])
+            await createSnapshot([
+                'entry plTeste',
+                '\tvariables',
+                '\t\tstring a',
+                '\t\tnumeric b',
+                '\tendvariables',
+                '\ta = b',
+                'end',
+            ])
         );
 
         assert.deepStrictEqual(publisher.issues, []);
@@ -214,7 +231,9 @@ suite('TypeMismatchAnalyzer', () => {
     test('resolves member paths with indexes', async () => {
         const publisher = await analyzeStatements(['c->tel{2}->numero = vNrIdade']);
 
-        assert.deepStrictEqual(describeIssues(publisher), ['c->tel{2}->numero:string = vNrIdade:numeric']);
+        assert.deepStrictEqual(describeIssues(publisher), [
+            'c->tel{2}->numero:string = vNrIdade:numeric',
+        ]);
     });
 
     test('keeps strings inside indexes in the reported operands', async () => {
@@ -293,6 +312,30 @@ suite('TypeMismatchAnalyzer', () => {
         const publisher = await analyzeStatements(['vDsNome = "abc" %\\', 'v->nome = p->nome']);
 
         assert.deepStrictEqual(describeIssues(publisher), []);
+    });
+
+    test('ignores an assignment on a line continued from a comment', async () => {
+        const publisher = await analyzeStatements([
+            '; exemplo comentado %\\',
+            'v->idade = p->nome',
+        ]);
+
+        assert.deepStrictEqual(describeIssues(publisher), []);
+    });
+
+    test('ignores an assignment continued from a trailing comment of a code line', async () => {
+        const publisher = await analyzeStatements([
+            'vDsNome = "abc" ; nota %\\',
+            'v->idade = p->nome',
+        ]);
+
+        assert.deepStrictEqual(describeIssues(publisher), []);
+    });
+
+    test('reports the same assignment when it is not continued from a comment', async () => {
+        const publisher = await analyzeStatements(['; exemplo comentado', 'v->idade = p->nome']);
+
+        assert.deepStrictEqual(describeIssues(publisher), ['v->idade:numeric = p->nome:string']);
     });
 
     test('ignores conditions, inequality and statements with equal signs in arguments', async () => {
