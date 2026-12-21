@@ -186,6 +186,15 @@ suite('StructTypeDefinitionParser', () => {
         assert.strictEqual(registry.get('TDup')?.members[0].name, 'nm_first');
     });
 
+    test('should read a two-word comment in the body as a member (documented limitation)', () => {
+        const registry = parse([';@type TSample {', ';    campos opcionais', ';;   campos opcionais', ';}']);
+
+        assert.deepStrictEqual(
+            registry.get('TSample')?.members.map((member) => [member.dataType, member.name]),
+            [['campos', 'opcionais']]
+        );
+    });
+
     test('should ignore empty and unrecognized lines in the body', () => {
         const registry = parse([
             ';@type TSample {',

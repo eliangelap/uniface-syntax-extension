@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { DeclaredVariable } from '../code/getVariablesFromBlock.use.case';
 import { getCodeOutsideStringsAndCommentsLines } from '../util/procCodeScanner';
 import {
+    findDeclaredVariable,
     parseMemberAccessBeforeCursor,
     resolveMemberPathType,
     resolveVariableStructType,
@@ -12,7 +13,8 @@ import { StructTypeDefinitionParser } from './structTypeDefinitionParser';
 /**
  * Lists the members of the typed struct accessed right before the cursor.
  * Returns `undefined` when the cursor is not after a member access of an
- * annotated struct, and `[]` when the member path does not resolve to a type.
+ * annotated struct, and `[]` when the annotated type or the member path does
+ * not resolve to a registered type.
  */
 export class GetStructMemberCompletions {
     execute(
@@ -43,7 +45,7 @@ export class GetStructMemberCompletions {
         );
 
         if (!rootType) {
-            return undefined;
+            return this.isAnnotatedStruct(access.variableName, declaredVariables) ? [] : undefined;
         }
 
         const accessedType = resolveMemberPathType(rootType, access.memberNames, registry);
@@ -63,5 +65,13 @@ export class GetStructMemberCompletions {
             accessedType.members,
             partialMemberRange
         );
+    }
+
+    private isAnnotatedStruct(
+        variableName: string,
+        declaredVariables: DeclaredVariable[]
+    ): boolean {
+        const variable = findDeclaredVariable(variableName, declaredVariables);
+        return variable?.dataType.toLowerCase() === 'struct' && !!variable.typeAnnotation;
     }
 }

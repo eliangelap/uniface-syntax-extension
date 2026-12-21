@@ -53,6 +53,8 @@ end
 - Hovering an annotated struct or a member in a `->` path shows its type and members.
 - Type and member names are case-insensitive. Types are scoped to the current file; a
   type block without the closing `;}` is ignored.
+- Inside a type block, any comment line with two words is read as a member. Use `;;` for
+  notes in the body, for example `;; optional fields`.
 
 ### Navigation and explorer
 

@@ -18,6 +18,8 @@ const typeDefinitions = [
 const declaredVariables: DeclaredVariable[] = [
     { name: 'vStc', dataType: 'struct', line: 0, typeAnnotation: 'TPessoa' },
     { name: 'vPlain', dataType: 'struct', line: 0 },
+    { name: 'vMissing', dataType: 'struct', line: 0, typeAnnotation: 'TMissing' },
+    { name: 'vText', dataType: 'string', line: 0, typeAnnotation: 'TPessoa' },
 ];
 
 function complete(codeLine: string, linesBefore: string[] = []) {
@@ -38,6 +40,14 @@ function labelsOf(completions: vscode.CompletionItem[] | undefined) {
 }
 
 suite('GetStructMemberCompletions', () => {
+    test('should return no completions for a struct annotated with an unknown type', () => {
+        assert.deepStrictEqual(complete('vMissing->').completions, []);
+    });
+
+    test('should not handle annotated non-struct variables', () => {
+        assert.strictEqual(complete('vText->').completions, undefined);
+    });
+
     test('should list the members of an annotated struct variable', () => {
         assert.deepStrictEqual(labelsOf(complete('vStc->').completions), [
             'nm_pessoa',
