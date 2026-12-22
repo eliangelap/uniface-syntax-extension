@@ -1,9 +1,9 @@
 import {
-    CodeScannerState,
     createCodeScannerState,
     getCodeOutsideStringsAndComments,
     getNextCodeScannerState,
     getUnifaceStringEscapeLength,
+    getLineContinuation,
     StringDelimiter,
 } from '../util/procCodeScanner';
 
@@ -14,17 +14,17 @@ export interface InterpolatedVariableReference {
 
 export class ProcCodeSanitizer {
     public sanitize(line: string): string {
-        return this.sanitizeLine(line, createCodeScannerState()).code;
+        return this.maskNonVariables(getCodeOutsideStringsAndComments(line).code);
     }
 
     public sanitizeLines(lines: readonly string[]): string[] {
         let state = createCodeScannerState();
 
         return lines.map((line) => {
-            const result = this.sanitizeLine(line, state);
-            state = getNextCodeScannerState(line, result.state);
+            const result = getCodeOutsideStringsAndComments(line, state);
+            state = getNextCodeScannerState(line, result);
 
-            return result.code;
+            return this.maskNonVariables(result.code);
         });
     }
 
@@ -35,7 +35,7 @@ export class ProcCodeSanitizer {
 
         return lines.map((line) => {
             const scannerResult = getCodeOutsideStringsAndComments(line, scannerState);
-            scannerState = getNextCodeScannerState(line, scannerResult.state);
+            scannerState = getNextCodeScannerState(line, scannerResult);
 
             if (scannerResult.isContinuedComment) {
                 delimiter = null;
@@ -52,7 +52,7 @@ export class ProcCodeSanitizer {
                 delimiter,
                 isInsideInterpolation
             );
-            const isContinuation = line.trimEnd().endsWith('%\\');
+            const isContinuation = getLineContinuation(line, scannerResult) === 'code';
             delimiter = isContinuation ? references.delimiter : null;
             isInsideInterpolation = isContinuation ? references.isInsideInterpolation : false;
 
@@ -60,24 +60,16 @@ export class ProcCodeSanitizer {
         });
     }
 
-    private sanitizeLine(
-        line: string,
-        initialState: CodeScannerState
-    ): { code: string; state: CodeScannerState } {
-        const codeOutsideStringsAndComments = getCodeOutsideStringsAndComments(line, initialState);
-
-        return {
-            state: codeOutsideStringsAndComments.state,
-            code: codeOutsideStringsAndComments.code
-                .replace(/<[A-Za-z_]\w*>/g, (constant) => ' '.repeat(constant.length))
-                .replace(/\b[A-Za-z_]\w*\.[A-Za-z_]\w*(?:\/init\b)?\b(?!\s*\[)/gi, (entityField) =>
-                    ' '.repeat(entityField.length)
-                )
-                .replace(
-                    /(->\s*)([A-Za-z_]\w*)/g,
-                    (_access, operator, field) => `${operator}${' '.repeat(field.length)}`
-                ),
-        };
+    private maskNonVariables(code: string): string {
+        return code
+            .replace(/<[A-Za-z_]\w*>/g, (constant) => ' '.repeat(constant.length))
+            .replace(/\b[A-Za-z_]\w*\.[A-Za-z_]\w*(?:\/init\b)?\b(?!\s*\[)/gi, (entityField) =>
+                ' '.repeat(entityField.length)
+            )
+            .replace(
+                /(->\s*)([A-Za-z_]\w*)/g,
+                (_access, operator, field) => `${operator}${' '.repeat(field.length)}`
+            );
     }
 
     private getInterpolatedVariablesFromLine(

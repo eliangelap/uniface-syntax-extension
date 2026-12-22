@@ -28,7 +28,7 @@ export function findMissingBlockEnds(
             ? undefined
             : getCodeOutsideStringsAndComments(lines[line], scannerState);
         if (scanResult) {
-            scannerState = getNextCodeScannerState(lines[line], scanResult.state);
+            scannerState = getNextCodeScannerState(lines[line], scanResult);
         }
         const trimmedLine = (sanitizedLines?.[line] ?? scanResult?.code ?? '').trim();
         if (CodeAnalyzer.isLineCommented(trimmedLine)) {

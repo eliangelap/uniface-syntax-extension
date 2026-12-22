@@ -19,7 +19,7 @@ export class VariableUsageAnalyzer {
 
         for (const line of blockLines) {
             const scanResult = getCodeOutsideStringsAndComments(line, state);
-            state = getNextCodeScannerState(line, scanResult.state);
+            state = getNextCodeScannerState(line, scanResult);
             const code = scanResult.code;
 
             if (!isAfterVariablesBlock) {

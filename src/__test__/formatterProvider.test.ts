@@ -303,6 +303,53 @@ suite('UnifaceFormatterProvider', () => {
         );
     });
 
+    test('indents a continuation line whose marker is followed by a comment', async () => {
+        const formatted = await format([
+            'entry valid',
+            'value = 1 + %\\ ; nota',
+            '2',
+            'otherValue = 3',
+            'end',
+        ]);
+
+        assert.strictEqual(
+            formatted,
+            ['entry valid', '\tvalue = 1 + %\\ ; nota', '\t\t2', '\totherValue = 3', 'end'].join(
+                '\n'
+            )
+        );
+    });
+
+    test('does not indent after a line whose marker is inside a closed string', async () => {
+        const formatted = await format(['entry valid', 'x = "a %\\ ; b"', 'y = 2', 'end']);
+
+        assert.strictEqual(
+            formatted,
+            ['entry valid', '\tx = "a %\\ ; b"', '\ty = 2', 'end'].join('\n')
+        );
+    });
+
+    test('does not indent after a block start continued from a comment after a string with a marker', async () => {
+        const formatted = await format([
+            'entry valid',
+            'x = "a %\\ ; b" ; nota %\\',
+            'if (x)',
+            'value = 2',
+            'end',
+        ]);
+
+        assert.strictEqual(
+            formatted,
+            [
+                'entry valid',
+                '\tx = "a %\\ ; b" ; nota %\\',
+                '\t\tif (x)',
+                '\tvalue = 2',
+                'end',
+            ].join('\n')
+        );
+    });
+
     test('does not indent after a block start on a line continued from a comment', async () => {
         const formatted = await format([
             'entry valid',

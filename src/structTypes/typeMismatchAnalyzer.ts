@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { AnalyzedBlock, DocumentAnalysisSnapshot } from '../util/documentAnalysisSnapshot';
+import { hasCodeLineContinuation } from '../util/procCodeScanner';
 import { resolveOperandType, type OperandType } from './operandTypeResolver';
 import type { StructTypeRegistry } from './structType';
 import { StructTypeDefinitionParser } from './structTypeDefinitionParser';
@@ -22,7 +23,6 @@ const OPERAND = String.raw`\$?\w+\$?${OPTIONAL_INDEX}(?:\s*->\s*\w+${OPTIONAL_IN
 const ASSIGNMENT = new RegExp(String.raw`^(\s*)(${OPERAND})\s*=(?!=)\s*(\S(?:.*\S)?)\s*$`);
 
 const MEMBER_ACCESS = /->/;
-const LINE_CONTINUATION = '%\\';
 
 interface Assignment {
     /** Operands as masked code, used for type resolution. */
@@ -54,7 +54,9 @@ export class TypeMismatchAnalyzer implements vscode.Disposable {
             return;
         }
 
-        const issues = snapshot.blocks.flatMap((block) => this.findIssues(block, snapshot, registry));
+        const issues = snapshot.blocks.flatMap((block) =>
+            this.findIssues(block, snapshot, registry)
+        );
         this.publisher.publish(snapshot.document, issues);
     }
 
@@ -110,8 +112,12 @@ export class TypeMismatchAnalyzer implements vscode.Disposable {
         return issues;
     }
 
+    /**
+     * Reads the masked line so a marker inside a string is not taken as a continuation;
+     * a comment after the marker is already masked, and a continued comment line is fully masked.
+     */
     private continuesPreviousLine(codeLines: string[], line: number): boolean {
-        return line > 0 && codeLines[line - 1].trimEnd().endsWith(LINE_CONTINUATION);
+        return line > 0 && hasCodeLineContinuation(codeLines[line - 1]);
     }
 
     /** Plain primitive-to-primitive assignments are outside the scope of `;@type`. */

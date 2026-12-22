@@ -349,6 +349,34 @@ suite('TypeMismatchAnalyzer', () => {
         assert.deepStrictEqual(describeIssues(publisher), []);
     });
 
+    test('ignores an assignment continued from a comment whose marker is followed by another comment', async () => {
+        const publisher = await analyzeStatements([
+            '; exemplo %\\ ; detalhe',
+            'v->idade = p->nome',
+        ]);
+
+        assert.deepStrictEqual(describeIssues(publisher), []);
+    });
+
+    test('reports the assignment after a code line continued with a marker followed by a comment', async () => {
+        const publisher = await analyzeStatements([
+            'vDsNome = "abc" %\\ ; nota',
+            '"def"',
+            'v->idade = p->nome',
+        ]);
+
+        assert.deepStrictEqual(describeIssues(publisher), ['v->idade:numeric = p->nome:string']);
+    });
+
+    test('ignores a line that continues a statement whose marker is followed by a comment', async () => {
+        const publisher = await analyzeStatements([
+            'vDsNome = "abc" %\\ ; nota',
+            'v->nome = p->nome',
+        ]);
+
+        assert.deepStrictEqual(describeIssues(publisher), []);
+    });
+
     test('reports the same assignment when it is not continued from a comment', async () => {
         const publisher = await analyzeStatements(['; exemplo comentado', 'v->idade = p->nome']);
 

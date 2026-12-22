@@ -5,6 +5,7 @@ import {
     getCodeOutsideStringsAndCommentsLines,
     getCommentOutsideStrings,
     getCommentOutsideStringsLines,
+    getLineContinuation,
     isBlockdataLine,
     scanProcLineAt,
     scanProcLines,
@@ -112,6 +113,60 @@ suite('ProcCodeScanner comments', () => {
     });
 });
 
+suite('getLineContinuation', () => {
+    const continuationOf = (line: string) =>
+        getLineContinuation(line, getCodeOutsideStringsAndComments(line));
+
+    test('recognizes a code continuation at the end of the line', () => {
+        assert.strictEqual(continuationOf('x = 1 %\\'), 'code');
+    });
+
+    test('recognizes a code continuation followed by spaces and tabs', () => {
+        assert.strictEqual(continuationOf('x = 1 %\\ \t '), 'code');
+    });
+
+    test('recognizes a code continuation followed by a comment', () => {
+        assert.strictEqual(continuationOf('x = 1 %\\ ; nota'), 'code');
+    });
+
+    test('recognizes a comment continuation followed by another comment', () => {
+        assert.strictEqual(continuationOf('; exemplo %\\\t; detalhe'), 'comment');
+    });
+
+    test('recognizes the marker of a trailing comment after a string holding a marker', () => {
+        assert.strictEqual(continuationOf('x = "a %\\ ; b" ; nota %\\'), 'comment');
+    });
+
+    test('recognizes a string continuation at the end of the line', () => {
+        assert.strictEqual(continuationOf('x = "abc %\\'), 'code');
+    });
+
+    test('recognizes an interpolation continuation followed by a comment', () => {
+        assert.strictEqual(continuationOf('x = "%%$a %\\ ; nota'), 'code');
+    });
+
+    test('rejects a marker followed by other text', () => {
+        assert.strictEqual(continuationOf('; a %\\ b'), null);
+    });
+
+    test('rejects a marker inside a closed string', () => {
+        assert.strictEqual(continuationOf('x = "a %\\ ; b"'), null);
+    });
+
+    test('rejects a line without a marker', () => {
+        assert.strictEqual(continuationOf('x = 1 ; nota'), null);
+    });
+
+    test('treats a marker on a line continued from a comment as comment continuation', () => {
+        const result = getCodeOutsideStringsAndComments('b = 1 %\\', {
+            ...createCodeScannerState(),
+            isInsideComment: true,
+        });
+
+        assert.strictEqual(getLineContinuation('b = 1 %\\', result), 'comment');
+    });
+});
+
 suite('ProcCodeScanner comment continuation', () => {
     test('treats the whole line after a comment ending with a continuation marker as comment', () => {
         const lines = ['    ; exemplo comentado %\\', '    vStc->idade = pStc->nome'];
@@ -124,6 +179,73 @@ suite('ProcCodeScanner comment continuation', () => {
             ' exemplo comentado %\\',
             '    vStc->idade = pStc->nome',
         ]);
+    });
+
+    test('continues a comment whose marker is followed by another comment', () => {
+        const lines = ['    ; exemplo %\\ ; detalhe', '    vStc->idade = pStc->nome'];
+
+        const scanned = scanProcLines(lines);
+
+        assert.strictEqual(scanned[1].isContinuedComment, true);
+        assert.strictEqual(scanned[1].code, ' '.repeat(lines[1].length));
+    });
+
+    test('keeps a code continuation whose marker is followed by a comment', () => {
+        const lines = ['x = 1 %\\ ; nota', 'y = 2'];
+
+        const scanned = scanProcLines(lines);
+
+        assert.strictEqual(scanned[1].isContinuedComment, false);
+        assert.strictEqual(scanned[1].code, 'y = 2');
+        assert.strictEqual(scanned[1].comment, null);
+    });
+
+    test('keeps a string continuation whose marker is followed by spaces', () => {
+        const lines = ['x = "a %\\  ', 'b" + y'];
+
+        assert.strictEqual(scanProcLines(lines)[1].code, '   + y');
+    });
+
+    test('does not continue a line whose marker is inside a closed string', () => {
+        const lines = ['x = "a %\\ ; b"', 'y = 2'];
+
+        assert.strictEqual(scanProcLines(lines)[1].code, 'y = 2');
+    });
+
+    test('continues the trailing comment of a line that also has a marker inside a string', () => {
+        const lines = ['x = "a %\\ ; b" ; nota %\\', 'y = 2'];
+
+        const scanned = scanProcLines(lines);
+
+        assert.strictEqual(scanned[1].isContinuedComment, true);
+        assert.strictEqual(scanned[1].code, '     ');
+    });
+
+    test('does not mask the next line when the comment marker is followed by other text', () => {
+        const lines = ['; a %\\ b', 'c = 1'];
+
+        const scanned = scanProcLines(lines);
+
+        assert.strictEqual(scanned[1].isContinuedComment, false);
+        assert.strictEqual(scanned[1].code, 'c = 1');
+    });
+
+    test('keeps an interpolation open through a marker followed by a comment', () => {
+        const lines = ['x = "%%$a %\\ ; nota', 'b%%%" + y'];
+
+        const scanned = scanProcLines(lines);
+
+        assert.strictEqual(scanned[1].isContinuedComment, false);
+        assert.match(scanned[1].code, /^b\s+\+ y$/);
+    });
+
+    test('does not mask the next statement after a comment without a marker', () => {
+        const lines = ['; exemplo', 'vStc->idade = pStc->nome'];
+
+        const scanned = scanProcLines(lines);
+
+        assert.strictEqual(scanned[1].isContinuedComment, false);
+        assert.strictEqual(scanned[1].code, 'vStc->idade = pStc->nome');
     });
 
     test('continues a trailing comment of a code line into the next line', () => {

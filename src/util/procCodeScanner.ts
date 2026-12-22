@@ -30,9 +30,52 @@ export function createCodeScannerState(): CodeScannerState {
     };
 }
 
-export function getNextCodeScannerState(line: string, state: CodeScannerState): CodeScannerState {
-    return state.blockdataDelimiter || line.trimEnd().endsWith('%\\')
-        ? state
+export type LineContinuation = 'comment' | 'code';
+
+/** `%\\` followed only by spaces and tabs up to the end of the text. */
+const MARKER_AT_END = /%\\[ \t]*$/;
+/** Inside a comment, `%\\` may also be followed by another comment. */
+const MARKER_IN_COMMENT = /%\\[ \t]*(?:;.*)?$/;
+
+/** Masked code ending with `%\\`: a comment after the marker is already masked. */
+export function hasCodeLineContinuation(code: string): boolean {
+    return MARKER_AT_END.test(code);
+}
+
+/**
+ * Decides from the scan result whether the line carries a comment or code to the next line,
+ * so a marker inside a closed string is never taken as a continuation.
+ */
+export function getLineContinuation(
+    line: string,
+    result: Pick<CodeScanResult, 'code' | 'state' | 'commentStart' | 'isContinuedComment'>
+): LineContinuation | null {
+    const commentStart = result.isContinuedComment ? 0 : result.commentStart;
+    if (commentStart !== null && MARKER_IN_COMMENT.test(line.slice(commentStart))) {
+        return 'comment';
+    }
+
+    if (hasCodeLineContinuation(result.code)) {
+        return 'code';
+    }
+
+    // An open string masks its own marker, so it is read from the raw line.
+    const { stringDelimiter, isInsideInterpolation } = result.state;
+    return (stringDelimiter || isInsideInterpolation) && MARKER_AT_END.test(line) ? 'code' : null;
+}
+
+export function getNextCodeScannerState(
+    line: string,
+    result: Pick<CodeScanResult, 'code' | 'state' | 'commentStart' | 'isContinuedComment'>
+): CodeScannerState {
+    const { state } = result;
+    if (state.blockdataDelimiter) {
+        return state;
+    }
+
+    const continuation = getLineContinuation(line, result);
+    return continuation
+        ? { ...state, isInsideComment: continuation === 'comment' }
         : createCodeScannerState();
 }
 
@@ -65,7 +108,7 @@ function scanLines(lines: readonly string[]): CodeScanResult[] {
 
     return lines.map((line) => {
         const result = getCodeOutsideStringsAndComments(line, state);
-        state = getNextCodeScannerState(line, result.state);
+        state = getNextCodeScannerState(line, result);
         return result;
     });
 }
