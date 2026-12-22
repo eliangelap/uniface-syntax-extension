@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { getGotoTarget, getLabelDeclaration } from '../util/labelSyntax';
 import { BlockCode } from '../code/getBlockAroundPosition.use.case';
 import { DeclaredVariable } from '../code/getVariablesFromBlock.use.case';
 import { GetStatementList } from '../code/getStatementList.use.case';
@@ -157,9 +158,9 @@ export class UndeclaredVariableUsageAnalyzer {
         const labels = new Set<string>();
 
         for (const line of lines) {
-            const label = /^\s*([A-Za-z_]\w*)\s*:/i.exec(line);
+            const label = getLabelDeclaration(line);
             if (label) {
-                labels.add(label[1].toLowerCase());
+                labels.add(label.name.toLowerCase());
             }
         }
 
@@ -172,16 +173,16 @@ export class UndeclaredVariableUsageAnalyzer {
         labels: ReadonlySet<string>,
         usages: UndeclaredVariableUsage[]
     ): void {
-        const goto = /^\s*goto\s+([A-Za-z_]\w*)\b/i.exec(code);
-        if (!goto || labels.has(goto[1].toLowerCase())) {
+        const goto = getGotoTarget(code);
+        if (!goto || labels.has(goto.name.toLowerCase())) {
             return;
         }
 
-        const labelStart = goto.index + goto[0].length - goto[1].length;
+        const labelStart = goto.start;
         usages.push({
-            name: goto[1],
-            range: new vscode.Range(line, labelStart, line, labelStart + goto[1].length),
-            message: `Label "${goto[1]}" is not declared in this block.`,
+            name: goto.name,
+            range: new vscode.Range(line, labelStart, line, labelStart + goto.name.length),
+            message: `Label "${goto.name}" is not declared in this block.`,
             diagnosticCode: unknownLabelDiagnosticCode,
         });
     }

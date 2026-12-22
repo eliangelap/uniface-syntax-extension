@@ -49,6 +49,36 @@ suite('VariableUsageAnalyzer', () => {
         assert.deepStrictEqual([...usedVariables], []);
     });
 
+    test('initializes the for counter and still checks the upper bound', () => {
+        const usage = new VariableUsageAnalyzer().getUsageSummary(
+            [
+                'variables',
+                'numeric vIndex, vNrEnd',
+                'endvariables',
+                '    for vIndex = 1 to vNrEnd',
+                'message "%%vIndex%%%"',
+                'endfor',
+            ],
+            [
+                { name: 'vIndex', dataType: 'numeric', line: 1 },
+                { name: 'vNrEnd', dataType: 'numeric', line: 1 },
+            ]
+        );
+
+        assert.deepStrictEqual([...usage.initializedVariables], ['vIndex']);
+        assert.deepStrictEqual(usage.uninitializedReads, [{ name: 'vNrEnd', line: 3, start: 22 }]);
+    });
+
+    test('counts the implicit use of a for counter even when the body does not read it', () => {
+        const usage = new VariableUsageAnalyzer().getUsageSummary(
+            ['variables', 'numeric f', 'endvariables', 'FOR F = 1 to 10', 'endfor'],
+            [{ name: 'f', dataType: 'numeric', line: 1 }]
+        );
+
+        assert.ok(usage.readVariables.has('f'));
+        assert.deepStrictEqual(usage.uninitializedReads, []);
+    });
+
     test('counts interpolated variables as reads and reports missing initialization', () => {
         const usage = new VariableUsageAnalyzer().getUsageSummary(
             [

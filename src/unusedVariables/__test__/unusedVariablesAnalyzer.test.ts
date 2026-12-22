@@ -225,4 +225,39 @@ suite('UnifaceUnusedVariableAnalyzer', () => {
 
         assert.deepStrictEqual(publisher.publishedDiagnostics, []);
     });
+
+    test('keeps native output and first-read diagnostics local to each entry', async () => {
+        const content = [
+            'entry first',
+            'variables',
+            'struct vData',
+            'endvariables',
+            'jsonToStruct vData, "{}"',
+            'end',
+            'entry second',
+            'variables',
+            'struct vData',
+            'endvariables',
+            'message vData->name',
+            'jsonToStruct vData, "{}"',
+            'end',
+        ].join('\n');
+        const document = await vscode.workspace.openTextDocument({ content, language: 'uniface' });
+        const publisher = new DiagnosticPublisherStub();
+        new UnifaceUnusedVariableAnalyzer(publisher).analyzeDocument(document);
+        const diagnostics = publisher.publishedDiagnostics;
+        assert.ok(diagnostics);
+        assert.deepStrictEqual(
+            diagnostics.map((d) => [d.variable.line, d.code]),
+            [
+                [2, unusedVariableDiagnosticCode],
+                [8, uninitializedVariableDiagnosticCode],
+            ]
+        );
+        assert.strictEqual(
+            diagnostics[1].message,
+            'Variable "vData" is used before it is initialized.'
+        );
+        assert.deepStrictEqual(diagnostics[1].range, new vscode.Range(10, 8, 10, 13));
+    });
 });
