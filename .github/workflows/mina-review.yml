@@ -1,0 +1,148 @@
+name: Mina Review
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Validate não publica; publish publica uma revisão COMMENT"
+        type: choice
+        options: [validate, publish]
+        default: validate
+      pr_number:
+        description: "Número do PR"
+        required: true
+        type: string
+      head_sha:
+        description: "SHA completo do commit revisado"
+        required: true
+        type: string
+      review_json:
+        description: 'JSON {"body":"resumo","comments":[{"path":"arquivo","position":1,"body":"comentário"}]}'
+        required: false
+        type: string
+
+permissions: {}
+concurrency:
+  group: mina-review-${{ inputs.pr_number }}
+  cancel-in-progress: false
+jobs:
+  review:
+    if: github.repository == 'eliangelap/uniface-syntax-extension' && github.ref == 'refs/heads/develop' && github.actor == 'eliangelap' && github.triggering_actor == 'eliangelap'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: mina-review
+    steps:
+      - name: Generate repository-scoped installation token
+        id: app-token
+        uses: actions/create-github-app-token@f8d387b68d61c58ab83c6c016672934102569859 # v3.0.0
+        with:
+          app-id: '6333393'
+          private-key: ${{ secrets.MINA_REVIEW_PRIVATE_KEY }}
+          owner: eliangelap
+          repositories: uniface-syntax-extension
+          permission-pull-requests: write
+      - name: Validate or publish the review
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          MODE: ${{ inputs.mode }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          REVIEW_JSON: ${{ inputs.review_json }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          from urllib.error import HTTPError, URLError
+          from urllib.request import Request, urlopen
+          
+          API = "https://api.github.com"
+          REPO = "eliangelap/uniface-syntax-extension"
+          BOT = "mina-review[bot]"
+          
+          
+          def call(path, data=None):
+              req = Request(
+                  API + path,
+                  data=json.dumps(data).encode() if data is not None else None,
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": "Bearer " + os.environ["APP_TOKEN"],
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "Content-Type": "application/json",
+                  },
+              )
+              try:
+                  with urlopen(req, timeout=25) as res:
+                      return json.load(res)
+              except HTTPError as error:
+                  # Never print the response body, authentication header, or review input.
+                  raise SystemExit(f"GitHub API respondeu HTTP {error.code}.") from None
+              except (URLError, TimeoutError):
+                  raise SystemExit("Não foi possível confirmar o resultado. Confira o PR antes de repetir.") from None
+          
+          
+          def review_payload(raw):
+              try:
+                  value = json.loads(raw)
+              except (TypeError, ValueError):
+                  raise SystemExit("O payload não é um JSON válido.") from None
+              if not isinstance(value, dict) or not {"body"} <= value.keys() <= {"body", "comments"}:
+                  raise SystemExit("O payload aceita apenas body e comments.")
+              body = value["body"]
+              comments = value.get("comments", [])
+              if not isinstance(body, str) or not body.strip() or len(body) > 60000:
+                  raise SystemExit("Informe um resumo de revisão válido.")
+              if not isinstance(comments, list) or len(comments) > 30:
+                  raise SystemExit("Informe até 30 comentários de linha.")
+              for c in comments:
+                  if (not isinstance(c, dict) or set(c) != {"path", "position", "body"}
+                      or not isinstance(c["path"], str) or not c["path"].strip()
+                      or type(c["position"]) is not int or c["position"] < 1
+                      or not isinstance(c["body"], str) or not c["body"].strip() or len(c["body"]) > 60000):
+                      raise SystemExit("Comentário inválido: use path, position no diff e body.")
+              return {"body": body, "comments": comments}
+          
+          
+          def main():
+              number = os.environ["PR_NUMBER"].strip()
+              sha = os.environ["HEAD_SHA"].strip().lower()
+              publish = os.environ["MODE"] == "publish"
+              if not re.fullmatch(r"[1-9][0-9]{0,8}", number) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+                  raise SystemExit("Informe número do PR e SHA completo do commit revisado.")
+              path = f"/repos/{REPO}/pulls/{number}"
+              installation = call("/installation/repositories?per_page=100")
+              if installation.get("total_count") != 1 or [r["full_name"] for r in installation["repositories"]] != [REPO]:
+                  raise SystemExit("O token não está limitado ao repositório piloto.")
+              pr = call(path)
+              if pr.get("state") != "open" or pr["head"]["sha"] != sha:
+                  raise SystemExit("PR fechado ou SHA mudou. Revise o commit atual antes de publicar.")
+              if not publish:
+                  print("Token restrito ao repositório; PR e SHA verificados. Nenhuma publicação.")
+                  return
+              payload = review_payload(os.environ["REVIEW_JSON"])
+              digest = hashlib.sha256(json.dumps([number, sha, payload], sort_keys=True).encode()).hexdigest()
+              marker = f"<!-- mina-review:{digest} -->"
+              for page in range(1, 61):
+                  previous = call(f"{path}/reviews?per_page=100&page={page}")
+                  for entry in previous:
+                      if (entry.get("user") or {}).get("login") == BOT and marker in (entry.get("body") or ""):
+                          print("Revisão já publicada: " + entry["html_url"])
+                          return
+                  if len(previous) < 100:
+                      break
+              else:
+                  raise SystemExit("Não foi possível verificar duplicatas; publicação cancelada.")
+              pr = call(path)
+              if pr.get("state") != "open" or pr["head"]["sha"] != sha:
+                  raise SystemExit("PR ou SHA mudou durante a verificação; publicação cancelada.")
+              payload.update(commit_id=sha, event="COMMENT", body=payload["body"] + "\n\n" + marker)
+              review = call(f"{path}/reviews", payload)
+              if (review.get("user") or {}).get("login") != BOT or review.get("state") != "COMMENTED":
+                  raise SystemExit("O GitHub respondeu com estado inesperado. Confira o PR antes de repetir.")
+              print("Revisão confirmada como Mina Review: " + review["html_url"])
+          
+          
+          if __name__ == "__main__":
+              main()
+          PY
