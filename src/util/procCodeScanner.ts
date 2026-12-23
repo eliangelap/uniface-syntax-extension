@@ -32,10 +32,10 @@ export function createCodeScannerState(): CodeScannerState {
 
 export type LineContinuation = 'comment' | 'code';
 
-/** `%\\` followed only by spaces and tabs up to the end of the text. */
-const MARKER_AT_END = /%\\[ \t]*$/;
+/** `%\\` followed only by spaces and tabs, optionally before a CRLF line ending. */
+const MARKER_AT_END = /%\\[ \t]*\r?$/;
 /** Inside a comment, `%\\` may also be followed by another comment. */
-const MARKER_IN_COMMENT = /%\\[ \t]*(?:;.*)?$/;
+const MARKER_IN_COMMENT = /%\\[ \t]*(?:;[^\r\n]*)?\r?$/;
 
 /** Masked code ending with `%\\`: a comment after the marker is already masked. */
 export function hasCodeLineContinuation(code: string): boolean {

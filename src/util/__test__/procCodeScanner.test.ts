@@ -133,6 +133,18 @@ suite('getLineContinuation', () => {
         assert.strictEqual(continuationOf('; exemplo %\\\t; detalhe'), 'comment');
     });
 
+    test('recognizes continuation markers before a CRLF line ending', () => {
+        for (const [line, expected] of [
+            ['; exemplo %\\\r', 'comment'],
+            ['; exemplo %\\ ; detalhe\r', 'comment'],
+            ['x = 1 %\\\r', 'code'],
+            ['x = 1 %\\ ; detalhe\r', 'code'],
+            ['x = "abc %\\\r', 'code'],
+        ] as const) {
+            assert.strictEqual(continuationOf(line), expected, JSON.stringify(line));
+        }
+    });
+
     test('recognizes the marker of a trailing comment after a string holding a marker', () => {
         assert.strictEqual(continuationOf('x = "a %\\ ; b" ; nota %\\'), 'comment');
     });

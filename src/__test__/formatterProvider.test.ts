@@ -365,6 +365,23 @@ suite('UnifaceFormatterProvider', () => {
         );
     });
 
+    for (const lineEnding of ['\n', '\r\n']) {
+        for (const suffix of ['', ' ; detalhe']) {
+            test(`preserves comment continuation with ${JSON.stringify(lineEnding)} and suffix ${JSON.stringify(suffix)}`, async () => {
+                const comment = `; exemplo %\\${suffix}`;
+                const formatted = await format(
+                    ['entry valid', comment, 'if (x)', 'value = 2', 'end'],
+                    lineEnding
+                );
+
+                assert.strictEqual(
+                    formatted,
+                    ['entry valid', `\t${comment}`, '\t\tif (x)', '\tvalue = 2', 'end'].join('\n')
+                );
+            });
+        }
+    }
+
     test('does not outdent for a block end on a line continued from a comment', async () => {
         const formatted = await format([
             'entry valid',
@@ -391,9 +408,9 @@ suite('UnifaceFormatterProvider', () => {
     });
 });
 
-async function format(lines: string[]): Promise<string | undefined> {
+async function format(lines: string[], lineEnding = '\n'): Promise<string | undefined> {
     const document = await vscode.workspace.openTextDocument({
-        content: lines.join('\n'),
+        content: lines.join(lineEnding),
         language: 'uniface',
     });
 
