@@ -286,6 +286,29 @@ suite('VariableUsageAnalyzer', () => {
         ]);
     });
 
+    for (const target of ['"OTHER"', 'dynamicTarget', '$instancename', '$INSTANCENAME']) {
+        test(`resolves a local output only for the current instance via ${target}`, () => {
+            const analyzer = new VariableUsageAnalyzer();
+            const signatures = analyzer.getCallableSignatures([
+                {
+                    lines: ['operation calculate'],
+                    parameters: [{ name: 'result', dataType: 'numeric', line: 1, direction: 'out' }],
+                },
+            ]);
+            const line = `activate/sync ${target}.calculate(value)`;
+            const usage = analyzer.getUsageSummary(
+                ['variables', 'numeric value', 'endvariables', line],
+                [{ name: 'value', dataType: 'numeric', line: 1 }],
+                signatures
+            );
+            const local = target.toLowerCase() === '$instancename';
+            assert.strictEqual(usage.initializedVariables.has('value'), local);
+            assert.deepStrictEqual(usage.uninitializedReads, local ? [] : [
+                { name: 'value', line: 3, start: line.indexOf('value') },
+            ]);
+        });
+    }
+
     test('uses local operation parameter directions for activate', () => {
         const analyzer = new VariableUsageAnalyzer();
         const signatures = analyzer.getCallableSignatures([
@@ -299,13 +322,35 @@ suite('VariableUsageAnalyzer', () => {
                 'variables',
                 'numeric vCalculo',
                 'endvariables',
-                'activate "COMPONENTE".calcula(vCalculo)',
+                'activate $instancename.calcula(vCalculo)',
             ],
             [{ name: 'vCalculo', dataType: 'numeric', line: 1 }],
             signatures
         );
 
-        assert.deepStrictEqual(usage.uninitializedReads, [{ name: 'vCalculo', line: 3, start: 30 }]);
+        assert.deepStrictEqual(usage.uninitializedReads, [{ name: 'vCalculo', line: 3, start: 31 }]);
+    });
+
+    test('reads and initializes an inout argument only on the current instance', () => {
+        const analyzer = new VariableUsageAnalyzer();
+        const signatures = analyzer.getCallableSignatures([
+            {
+                lines: ['operation change'],
+                parameters: [{ name: 'param', dataType: 'numeric', line: 1, direction: 'inout' }],
+            },
+        ]);
+        const usage = analyzer.getUsageSummary(
+            [
+                'variables',
+                'numeric first, second',
+                'endvariables',
+                'activate "OTHER".change(first) activate $instancename.change(second)',
+            ],
+            ['first', 'second'].map((name) => ({ name, dataType: 'numeric', line: 1 })),
+            signatures
+        );
+        assert.deepStrictEqual([...usage.initializedVariables], ['second']);
+        assert.deepStrictEqual(usage.uninitializedReads.map((read) => read.name), ['first', 'second']);
     });
 
     test('processes call and activate invocations on one line in source order', () => {

@@ -371,3 +371,17 @@ retrieve/a`,
     xmlToStruct:
         'xmlToStruct {/full} {/whitespace} StructTarget, XmlDocument xmlToStruct {/full} {/validate } { /schema} StructTarget, XmlDocument, SchemaList',
 };
+
+export const statementExamples: ReadonlySet<string> = new Set([
+    'curoccvideo', 'debug', 'delete', 'deleteinstance', 'delitem', 'dircreate', 'dirdelete',
+    'dirrename', 'discard', 'display', 'done', 'edit', 'eject', 'end', 'entitycopy', 'entry',
+    'erase', 'exit', 'filebox', 'filecopy', 'filedelete', 'filemove', 'filerename', 'findkey',
+    'flush', 'getitem', 'getlistitems', 'goto', 'help', 'javascript', 'lflush', 'lock', 'lookup',
+    'macro', 'message', 'moveocc', 'newinstance', 'nodebug', 'numgen', 'numset', 'open',
+    'operation', 'postmessage', 'proccompile', 'print', 'printbreak', 'public', 'pulldown',
+    'putitem', 'putlistitems', 'putmess', 'read', 'release', 'reload', 'remocc', 'reset',
+    'rethrow', 'retrieve', 'retrieve/a', 'retrieve/o', 'retrieve/reconnect', 'return', 'returns',
+    'rollback', 'run', 'set', 'setocc', 'show', 'skip', 'soap', 'sort', 'sort/list', 'spawn',
+    'sql', 'store', 'stripattributes', 'structToComponent', 'structToJson', 'structToXml',
+    'throw', 'throw/list', 'throws',
+]);

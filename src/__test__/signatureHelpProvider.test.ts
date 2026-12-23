@@ -136,6 +136,36 @@ suite('UnifaceSignatureHelpProvider', () => {
         assert.strictEqual(signatureHelp.signatures[0].documentation, undefined);
     });
 
+    for (const command of ['call', 'CALL', 'putitem', 'sort']) {
+        test(`shows the statement label and documentation for ${command}`, async () => {
+            const content = command + ' ';
+            const document = await vscode.workspace.openTextDocument({ content, language: 'uniface' });
+            const editor = await vscode.window.showTextDocument(document);
+            const position = new vscode.Position(0, content.length);
+            editor.selection = new vscode.Selection(position, position);
+            const source = new vscode.CancellationTokenSource();
+            const help = new UnifaceSignatureHelpProvider().provideSignatureHelp(
+                document,
+                position,
+                source.token,
+                {} as vscode.SignatureHelpContext
+            ) as vscode.SignatureHelp;
+            source.dispose();
+
+            const signature = help.signatures[0];
+            const documentation = signature.documentation as vscode.MarkdownString;
+            if (command.toLowerCase() === 'call') {
+                assert.match(signature.label, /^call .*LitFunctionName/);
+                assert.match(documentation.value, /Execute the specified function/);
+            } else {
+                const params = signature.parameters.map((parameter) => parameter.label);
+                assert.strictEqual(signature.label, [command, params.join(', ')].join(' ').trim());
+                assert.ok(documentation.value.includes(command === 'putitem' ? '$valrep' : 'retrieve/e'));
+            }
+            assert.match(documentation.value, /Official documentation/);
+        });
+    }
+
     test('shows statement syntax and official documentation after a space', async () => {
         const document = await vscode.workspace.openTextDocument({
             content: 'activate ',

@@ -4,6 +4,7 @@ import { GetEntriesList } from './code/getEntriesList.use.case';
 import { GetParametersFromBlock } from './code/getParametersFromBlock.use.case';
 import { GetBlockAroundPosition } from './code/getBlockAroundPosition.use.case';
 import { GetStatementList } from './code/getStatementList.use.case';
+import { statementExamples } from './code/statementSyntax';
 import type { ProcStatement } from './code/types/procStatement.type';
 
 export class UnifaceSignatureHelpProvider implements vscode.SignatureHelpProvider {
@@ -28,7 +29,7 @@ export class UnifaceSignatureHelpProvider implements vscode.SignatureHelpProvide
 
         const signature = new vscode.SignatureInformation(`${currentExpression}()`);
 
-        if (!this.updateSignatureDocs(document, currentExpression, lineText, signature)) {
+        if (!this.updateSignatureDocs(document, currentExpression, lineText.slice(0, position.character), signature)) {
             return null;
         }
 
@@ -49,7 +50,7 @@ export class UnifaceSignatureHelpProvider implements vscode.SignatureHelpProvide
         if (currentExpression.startsWith('$')) {
             this.updateSignatureForProcFunctionUniface(currentExpression, signatureInformation);
             return true;
-        } else if (textLine.toLowerCase().trim().startsWith('call')) {
+        } else if (/^\s*call\s+\w/i.test(textLine)) {
             this.updateSignatureForEntries(document, currentExpression, signatureInformation);
             return true;
         } else {
@@ -68,7 +69,8 @@ export class UnifaceSignatureHelpProvider implements vscode.SignatureHelpProvide
             return false;
         }
 
-        signatureInformation.label = statement.syntax ?? this.getStatementLabel(statement);
+        const syntax = statementExamples.has(statement.name) ? undefined : statement.syntax;
+        signatureInformation.label = syntax ?? this.getStatementLabel(statement);
         signatureInformation.documentation = this.getStatementDocumentation(statement);
         signatureInformation.parameters = statement.params.map(
             (parameter) => new vscode.ParameterInformation(parameter)
@@ -82,6 +84,9 @@ export class UnifaceSignatureHelpProvider implements vscode.SignatureHelpProvide
 
     private getStatementDocumentation(statement: ProcStatement): vscode.MarkdownString {
         const documentation = new vscode.MarkdownString(statement.docs);
+        if (statement.syntax && statementExamples.has(statement.name)) {
+            documentation.appendCodeblock(statement.syntax, 'uniface');
+        }
         if (statement.deprecated) {
             documentation.appendMarkdown('\n\n**Deprecated.**');
         }

@@ -286,7 +286,7 @@ export class VariableUsageAnalyzer {
                         ? callableSignatures.calls
                         : callableSignatures.activations;
                 invocation = {
-                    directions: signatures.get(key.toLowerCase()),
+                    directions: start.kind === 'external' ? undefined : signatures.get(key.toLowerCase()),
                     arguments: [{ text: '' }],
                     depth: 0,
                 };
@@ -321,7 +321,7 @@ export class VariableUsageAnalyzer {
         searchFrom: number
     ):
         | {
-              kind: 'call' | 'activate';
+              kind: 'call' | 'activate' | 'external';
               name: string;
               library?: string;
               argumentsStart: number;
@@ -329,11 +329,11 @@ export class VariableUsageAnalyzer {
         | undefined {
         const codeToSearch = code.slice(searchFrom);
         const call = /\bcall\s+(?:([A-Za-z_]\w*)::)?([A-Za-z_]\w*)\s*\(/i.exec(codeToSearch);
-        const activate = /\bactivate(?:\s*\/[A-Za-z_]\w*)*\s+.*?\.\s*([A-Za-z_]\w*)\s*\(/i.exec(
+        const activate = /\bactivate(?:\s*\/[A-Za-z_]\w*)*\s+(.*?)\.\s*([A-Za-z_]\w*)\s*\(/i.exec(
             codeToSearch
         );
         const candidates: Array<{
-            kind: 'call' | 'activate';
+            kind: 'call' | 'activate' | 'external';
             match: RegExpExecArray;
             name: string;
             library?: string;
@@ -342,7 +342,12 @@ export class VariableUsageAnalyzer {
             candidates.push({ kind: 'call', match: call, library: call[1], name: call[2] });
         }
         if (activate) {
-            candidates.push({ kind: 'activate', match: activate, name: activate[1] });
+            const local = activate[1].trim().toLowerCase() === '$instancename';
+            candidates.push({
+                kind: local ? 'activate' : 'external',
+                match: activate,
+                name: activate[2],
+            });
         }
 
         const match = candidates.sort((first, second) => first.match.index - second.match.index)[0];
