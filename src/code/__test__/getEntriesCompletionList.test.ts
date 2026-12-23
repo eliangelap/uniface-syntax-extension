@@ -42,7 +42,7 @@ suite('GetEntriesCompletionList', () => {
     test('matches entries case-insensitively and replaces the typed call prefix', async () => {
         const document = await vscode.workspace.openTextDocument({
             content:
-                'entry PL_CORRIGE_CEP\nend\nentry plGetCoordenadas\nend\ncall pl\ncall PL\n',
+                'entry AB_ALPHA\nend\nentry abBeta\nend\ncall ab\ncall AB\n',
             language: 'uniface',
         });
         const completionList = new GetEntriesCompletionList();
@@ -52,11 +52,11 @@ suite('GetEntriesCompletionList', () => {
 
             assert.deepStrictEqual(
                 completions.map((completion) => completion.label),
-                ['PL_CORRIGE_CEP', 'plGetCoordenadas']
+                ['AB_ALPHA', 'abBeta']
             );
             assert.deepStrictEqual(
                 completions.map((completion) => completion.insertText),
-                ['PL_CORRIGE_CEP', 'plGetCoordenadas']
+                ['AB_ALPHA', 'abBeta']
             );
             assert.ok(
                 completions.every((completion) => completion.filterText === completion.label.toString().toLowerCase())

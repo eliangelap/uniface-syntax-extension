@@ -2,6 +2,7 @@ import {
     CodeScannerState,
     createCodeScannerState,
     getCodeOutsideStringsAndComments,
+    getContinuationMarkerIndex,
     getNextCodeScannerState,
     getUnifaceStringEscapeLength,
     StringDelimiter,
@@ -34,19 +35,23 @@ export class ProcCodeSanitizer {
         let scannerState = createCodeScannerState();
 
         return lines.map((line) => {
+            const wasInsideComment = scannerState.isInsideComment;
             const scannerResult = getCodeOutsideStringsAndComments(line, scannerState);
             scannerState = getNextCodeScannerState(line, scannerResult.state);
 
-            if (scannerResult.isBlockdata) {
+            if (scannerResult.isBlockdata || wasInsideComment) {
+                delimiter = null;
+                isInsideInterpolation = false;
                 return [];
             }
 
+            const marker = getContinuationMarkerIndex(line);
             const references = this.getInterpolatedVariablesFromLine(
-                line,
+                line.slice(0, marker ?? line.length),
                 delimiter,
                 isInsideInterpolation
             );
-            const isContinuation = line.trimEnd().endsWith('%\\');
+            const isContinuation = marker !== undefined && !scannerState.isInsideComment;
             delimiter = isContinuation ? references.delimiter : null;
             isInsideInterpolation = isContinuation ? references.isInsideInterpolation : false;
 
@@ -69,6 +74,9 @@ export class ProcCodeSanitizer {
             .replace(/<[A-Za-z_]\w*>/g, (constant) => ' '.repeat(constant.length))
             .replace(/\b[A-Za-z_]\w*\.[A-Za-z_]\w*(?:\/init\b)?\b(?!\s*\[)/gi, (entityField) =>
                 ' '.repeat(entityField.length)
+            )
+            .replace(/(?:->\s*[A-Za-z_]\w*)+\s*\[[^\]]*\]/g, (structExtraction) =>
+                ' '.repeat(structExtraction.length)
             )
             .replace(/(->\s*)([A-Za-z_]\w*)/g, (_access, operator, field) =>
                 `${operator}${' '.repeat(field.length)}`

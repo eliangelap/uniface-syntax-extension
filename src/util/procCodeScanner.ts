@@ -5,6 +5,7 @@ export interface CodeScannerState {
     isInsideInterpolation: boolean;
     interpolationStringDelimiter: StringDelimiter;
     blockdataDelimiter: string | null;
+    isInsideComment: boolean;
 }
 
 export interface CodeScanResult {
@@ -19,11 +20,16 @@ export function createCodeScannerState(): CodeScannerState {
         isInsideInterpolation: false,
         interpolationStringDelimiter: null,
         blockdataDelimiter: null,
+        isInsideComment: false,
     };
 }
 
+export function getContinuationMarkerIndex(line: string): number | undefined {
+    return /%\\[ \t]*(?:;.*)?\r?$/.exec(line)?.index;
+}
+
 export function getNextCodeScannerState(line: string, state: CodeScannerState): CodeScannerState {
-    return state.blockdataDelimiter || line.trimEnd().endsWith('%\\')
+    return state.blockdataDelimiter || getContinuationMarkerIndex(line) !== undefined
         ? state
         : createCodeScannerState();
 }
@@ -71,6 +77,7 @@ export function getCodeOutsideStringsAndComments(
         isInsideInterpolation: false,
         interpolationStringDelimiter: null,
         blockdataDelimiter: null,
+        isInsideComment: false,
     }
 ): CodeScanResult {
     let stringDelimiter = initialState.stringDelimiter;
@@ -80,6 +87,8 @@ export function getCodeOutsideStringsAndComments(
     let isBackslashEscaped = false;
     let code = '';
     let isBlockdata = blockdataDelimiter !== null;
+    let isInsideComment = initialState.isInsideComment;
+    const continuationMarker = getContinuationMarkerIndex(line);
 
     if (blockdataDelimiter) {
         const isClosingLine = line.trim() === blockdataDelimiter;
@@ -92,11 +101,27 @@ export function getCodeOutsideStringsAndComments(
                 isInsideInterpolation: false,
                 interpolationStringDelimiter: null,
                 blockdataDelimiter: isClosingLine ? null : blockdataDelimiter,
+                isInsideComment: false,
             },
         };
     }
 
+    if (isInsideComment) {
+        return {
+            code: ' '.repeat(line.length),
+            state: { ...createCodeScannerState(), isInsideComment: true },
+            isBlockdata: false,
+        };
+    }
+
     for (let index = 0; index < line.length; index++) {
+        if (index === continuationMarker) {
+            const marker = stringDelimiter && (!isInsideInterpolation || interpolationStringDelimiter)
+                ? '  '
+                : '%\\';
+            code += marker + ' '.repeat(line.length - index - marker.length);
+            break;
+        }
         const character = line[index];
 
         if (isBackslashEscaped) {
@@ -137,6 +162,7 @@ export function getCodeOutsideStringsAndComments(
                 interpolationStringDelimiter = character;
                 code += ' ';
             } else if (character === ';') {
+                isInsideComment = continuationMarker !== undefined && index < continuationMarker;
                 code += ' '.repeat(line.length - code.length);
                 break;
             } else {
@@ -175,6 +201,7 @@ export function getCodeOutsideStringsAndComments(
             stringDelimiter = character;
             code += ' ';
         } else if (character === ';') {
+            isInsideComment = continuationMarker !== undefined && index < continuationMarker;
             code += ' '.repeat(line.length - code.length);
             break;
         } else {
@@ -199,6 +226,7 @@ export function getCodeOutsideStringsAndComments(
             isInsideInterpolation,
             interpolationStringDelimiter,
             blockdataDelimiter,
+            isInsideComment,
         },
         isBlockdata,
     };
