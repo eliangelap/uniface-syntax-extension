@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { DocumentAnalysisSnapshot } from '../util/documentAnalysisSnapshot';
 import { getGotoTarget, getLabelDeclaration } from '../util/labelSyntax';
+import { getLogicalProcCodeLines, getPhysicalRange } from '../util/logicalProcCode';
 
 export const unusedLabelDiagnosticCode = 'uniface.unusedLabel';
 
@@ -10,7 +11,7 @@ export class UnusedLabelsAnalyzer implements vscode.Disposable {
     ) {}
 
     public analyzeSnapshot(snapshot: DocumentAnalysisSnapshot): void {
-        const { document, blocks, codeLines, missingBlockEnds } = snapshot;
+        const { document, blocks, missingBlockEnds } = snapshot;
         if (document.languageId !== 'uniface' || missingBlockEnds.length > 0 || blocks.length === 0) {
             this.clearDiagnostics(document);
             return;
@@ -18,17 +19,30 @@ export class UnusedLabelsAnalyzer implements vscode.Disposable {
 
         const diagnostics: vscode.Diagnostic[] = [];
         for (const block of blocks) {
-            const lines = codeLines.slice(block.startLine, block.startLine + block.lines.length);
-            const targets = new Set(lines.map(getGotoTarget).filter((target) => target !== undefined)
-                .map((target) => target.name.toLowerCase()));
-            lines.forEach((line, offset) => {
-                const label = getLabelDeclaration(line);
+            const lines = getLogicalProcCodeLines(block.lines);
+            const targets = new Set(
+                lines
+                    .map((line) => getGotoTarget(line.code))
+                    .filter((target) => target !== undefined)
+                    .map((target) => target.name.toLowerCase())
+            );
+            lines.forEach((line) => {
+                const label = getLabelDeclaration(line.code);
                 if (!label || targets.has(label.name.toLowerCase())) {
                     return;
                 }
-                const lineNumber = block.startLine + offset;
+                const range = getPhysicalRange(line, label.start, label.start + label.name.length);
+                if (!range) {
+                    return;
+                }
+                const { start, end } = range;
                 const diagnostic = new vscode.Diagnostic(
-                    new vscode.Range(lineNumber, label.start, lineNumber, label.start + label.name.length),
+                    new vscode.Range(
+                        block.startLine + start.line,
+                        start.start,
+                        block.startLine + end.line,
+                        end.start
+                    ),
                     `Label "${label.name}" is declared but is not used.`,
                     vscode.DiagnosticSeverity.Warning
                 );

@@ -260,4 +260,28 @@ suite('UnifaceUnusedVariableAnalyzer', () => {
         );
         assert.deepStrictEqual(diagnostics[1].range, new vscode.Range(10, 8, 10, 13));
     });
+    test('publishes the full physical range for an uninitialized split variable', async () => {
+        const lines = [
+            'entry sample',
+            'variables',
+            'string inputValue',
+            'endvariables',
+            'message input%\\',
+            'Value',
+            'end',
+        ];
+        const document = await vscode.workspace.openTextDocument({
+            content: lines.join('\r\n'),
+            language: 'uniface',
+        });
+        const publisher = new DiagnosticPublisherStub();
+        const analyzer = new UnifaceUnusedVariableAnalyzer(publisher, undefined, {
+            getBlocks: () => [{ text: lines.join('\n'), startLine: 0, lines }],
+            getVariables: () => [{ name: 'inputValue', dataType: 'string', line: 2 }],
+        });
+        analyzer.analyzeDocument(document);
+        assert.strictEqual(publisher.publishedDiagnostics?.length, 1);
+        assert.strictEqual(publisher.publishedDiagnostics?.[0].code, uninitializedVariableDiagnosticCode);
+        assert.deepStrictEqual(publisher.publishedDiagnostics?.[0].range, new vscode.Range(4, 8, 5, 5));
+    });
 });

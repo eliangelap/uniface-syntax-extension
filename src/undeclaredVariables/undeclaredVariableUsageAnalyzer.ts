@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { getGotoTarget, getLabelDeclaration } from '../util/labelSyntax';
+import { getLogicalProcCodeLines, getPhysicalRange } from '../util/logicalProcCode';
 import { BlockCode } from '../code/getBlockAroundPosition.use.case';
 import { DeclaredVariable } from '../code/getVariablesFromBlock.use.case';
 import { GetStatementList } from '../code/getStatementList.use.case';
@@ -34,15 +35,17 @@ export class UndeclaredVariableUsageAnalyzer {
     ): UndeclaredVariableUsage[] {
         const declared = new Set([...declaredNames].map((name) => name.toLowerCase()));
         const usages: UndeclaredVariableUsage[] = [];
-        const sanitizedLines = this.sanitizer.sanitizeLines(block.lines);
-        const interpolatedVariables = this.sanitizer.getInterpolatedVariables(block.lines);
+        const logicalLines = getLogicalProcCodeLines(block.lines);
+        const sourceLines = logicalLines.map((line) => line.text);
+        const sanitizedLines = this.sanitizer.sanitizeLines(sourceLines);
+        const interpolatedVariables = this.sanitizer.getInterpolatedVariables(sourceLines);
         const labels = this.getLabels(sanitizedLines);
         let isInsideDeclaration = false;
 
         this.addDefinedConstants(sanitizedLines, declared);
         this.statementContextAnalyzer.reset();
 
-        for (let lineIndex = 0; lineIndex < block.lines.length; lineIndex++) {
+        for (let lineIndex = 0; lineIndex < logicalLines.length; lineIndex++) {
             const sanitizedLine = sanitizedLines[lineIndex];
             const trimmedLine = sanitizedLine.trim();
 
@@ -86,7 +89,24 @@ export class UndeclaredVariableUsageAnalyzer {
             );
         }
 
-        return usages;
+        return usages.flatMap((usage) => {
+            const { start, end } = usage.range;
+            const logical = logicalLines[start.line - block.startLine];
+            const range = getPhysicalRange(logical, start.character, end.character);
+            if (!range) {
+                return [];
+            }
+            const { start: physicalStart, end: physicalEnd } = range;
+            return [{
+                ...usage,
+                range: new vscode.Range(
+                    block.startLine + physicalStart.line,
+                    physicalStart.start,
+                    block.startLine + physicalEnd.line,
+                    physicalEnd.start
+                ),
+            }];
+        });
     }
 
     private addInterpolatedVariableUsages(

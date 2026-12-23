@@ -68,4 +68,36 @@ suite('UnusedLabelsAnalyzer', () => {
         }
         analyzer.dispose();
     });
+    test('recognizes continued goto targets and preserves a split unused label range', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            language: 'uniface',
+            content: [
+                'entry test',
+                'goto %\\',
+                '  used',
+                'goto oth%\\',
+                'er',
+                'used:',
+                'other:',
+                '; commented %\\',
+                'goto unused',
+                'un%\\',
+                'used:',
+                'end',
+            ].join('\r\n'),
+        });
+        let published: readonly vscode.Diagnostic[] = [];
+        const collection = {
+            set: (_uri: vscode.Uri, values: readonly vscode.Diagnostic[]) => { published = values; },
+            delete: () => {},
+            dispose: () => {},
+        } as unknown as vscode.DiagnosticCollection;
+        const analyzer = new UnusedLabelsAnalyzer(collection);
+        analyzer.analyzeSnapshot(new DocumentAnalysisSnapshotBuilder().build(document));
+        assert.deepStrictEqual(published.map((diagnostic) => diagnostic.message), [
+            'Label "unused" is declared but is not used.',
+        ]);
+        assert.deepStrictEqual(published[0].range, new vscode.Range(9, 0, 10, 4));
+        analyzer.dispose();
+    });
 });

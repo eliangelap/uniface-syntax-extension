@@ -628,6 +628,31 @@ suite('UndeclaredVariableUsageAnalyzer', () => {
         assert.strictEqual(usages[0].message, 'Label "missingLabel" is not declared in this block.');
     });
 
+    test('resolves continued goto and maps unknown labels to their original range', () => {
+        const lines = [
+            'entry sample',
+            'goto %\\',
+            '  used',
+            'used:',
+            'goto miss%\\',
+            'ing',
+            'end',
+        ];
+        const block = { text: lines.join('\n'), startLine: 5, lines };
+        const usages = new UndeclaredVariableUsageAnalyzer().getUndeclaredUsages(block, []);
+        assert.deepStrictEqual(usages.map((usage) => ({
+            name: usage.name,
+            code: usage.diagnosticCode,
+            start: [usage.range.start.line, usage.range.start.character],
+            end: [usage.range.end.line, usage.range.end.character],
+        })), [{
+            name: 'missing',
+            code: unknownLabelDiagnosticCode,
+            start: [9, 5],
+            end: [10, 3],
+        }]);
+    });
+
     test('ignores entity fields in compare next and previous statements', () => {
         const block: BlockCode = {
             text: '',

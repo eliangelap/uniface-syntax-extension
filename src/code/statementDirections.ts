@@ -146,9 +146,8 @@ export function getNativeDirection(
         return signature.singleArgument;
     }
     const direction = signature.directions[index];
-    return direction === 'handle'
-        ? dataType.toLowerCase() === 'handle'
-            ? 'out'
-            : 'in'
-        : direction;
+    if (direction !== 'handle') {
+        return direction;
+    }
+    return dataType.toLowerCase() === 'handle' ? 'out' : 'in';
 }

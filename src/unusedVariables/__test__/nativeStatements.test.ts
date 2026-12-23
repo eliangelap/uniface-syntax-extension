@@ -216,9 +216,38 @@ suite('Native statement variable usage', () => {
         assert.ok(result.initializedVariables.has('vJson'));
     });
 
-    test('keeps a continuation inside a comment from joining two statements', () => {
-        const result = analyze('message "hello" ; %\\', convert);
-        assert.deepStrictEqual([...result.initializedVariables], ['vStcTeste']);
+    for (const eol of ['', '\r']) {
+        test('ignores a native statement on a continued comment ' + JSON.stringify(eol), () => {
+            const result = analyze(
+                json,
+                'message "hello" ; %\\' + eol,
+                convert + eol,
+                'message vStcTeste'
+            );
+            assert.ok(!result.initializedVariables.has('vStcTeste'));
+            assert.deepStrictEqual(result.uninitializedReads, [
+                { name: 'vStcTeste', line: 7, start: 8 },
+            ]);
+        });
+    }
+
+    test('recognizes a native statement split inside its name and output identifier', () => {
+        const result = analyze(json, 'jsonTo%\\', 'Struct vStc%\\', 'Teste, vJson', read);
+        assert.deepStrictEqual(result.uninitializedReads, []);
+        assert.ok(result.initializedVariables.has('vStcTeste'));
+    });
+
+    test('recognizes a continuation marker followed by a comment', () => {
+        const result = analyze(json, 'jsonToStruct %\\ ; destination', '    vStcTeste, vJson', read);
+        assert.deepStrictEqual(result.uninitializedReads, []);
+        assert.ok(result.initializedVariables.has('vStcTeste'));
+    });
+
+    test('maps the read of a split input to its physical source range', () => {
+        const result = analyze('jsonToStruct vStcTeste, vJ%\\', 'son');
+        assert.deepStrictEqual(result.uninitializedReads, [
+            { name: 'vJson', line: 4, start: 24, endLine: 5, endStart: 3 },
+        ]);
     });
 
     for (const suffix of ['/sync', '/async/attached']) {

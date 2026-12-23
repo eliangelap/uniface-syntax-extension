@@ -115,8 +115,8 @@ export class UnifaceUnusedVariableAnalyzer implements vscode.Disposable {
                 range: new vscode.Range(
                     block.startLine + read.line,
                     read.start,
-                    block.startLine + read.line,
-                    read.start + read.name.length
+                    block.startLine + (read.endLine ?? read.line),
+                    read.endStart ?? read.start + read.name.length
                 ),
             };
         });

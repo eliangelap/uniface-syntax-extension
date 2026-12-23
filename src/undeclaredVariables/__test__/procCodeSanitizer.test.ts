@@ -131,4 +131,13 @@ suite('ProcCodeSanitizer', () => {
             [{ name: 'missingSingle', start: 22 }],
         ]);
     });
+    test('ignores interpolations in a continued comment and resumes on the next statement', () => {
+        const lines = [
+            '; comment %\\',
+            'message "%%ignored%%%"',
+            'message "%%actual%%%"',
+        ];
+        const references = new ProcCodeSanitizer().getInterpolatedVariables(lines);
+        assert.deepStrictEqual(references, [[], [], [{ name: 'actual', start: 11 }]]);
+    });
 });

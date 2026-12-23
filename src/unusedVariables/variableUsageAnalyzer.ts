@@ -1,10 +1,6 @@
 import { DeclaredVariable } from '../code/getVariablesFromBlock.use.case';
 import { DeclaredParameter, ParameterDirection } from '../code/getParametersFromBlock.use.case';
-import {
-    createCodeScannerState,
-    getCodeOutsideStringsAndComments,
-    getNextCodeScannerState,
-} from '../util/procCodeScanner';
+import { getLogicalProcCodeLines, getPhysicalRange } from '../util/logicalProcCode';
 import {
     getNativeDirection,
     getNativeStatement,
@@ -16,6 +12,8 @@ export interface VariableRead {
     name: string;
     line: number;
     start: number;
+    endLine?: number;
+    endStart?: number;
 }
 
 export interface VariableUsageSummary {
@@ -90,18 +88,8 @@ export class VariableUsageAnalyzer {
         const declaredByName = new Map(
             declaredVariables.map((variable) => [variable.name.toLowerCase(), variable])
         );
-        let state = createCodeScannerState();
-        const codeLines = blockLines.map((line) => {
-            const scan = getCodeOutsideStringsAndComments(line, state);
-            state = getNextCodeScannerState(line, scan.state);
-            // A continued literal hides the marker as well as its contents.
-            // Restore only the marker so the next line belongs to this statement.
-            if (state.stringDelimiter) {
-                const marker = line.trimEnd().length - 2;
-                return scan.code.slice(0, marker) + '%\\' + scan.code.slice(marker + 2);
-            }
-            return scan.code;
-        });
+        const logicalLines = getLogicalProcCodeLines(blockLines);
+        const codeLines = logicalLines.map((line) => line.code);
         const { effects: invocationEffects, headerLengths } = this.getInvocationEffects(
             codeLines,
             declaredByName,
@@ -118,11 +106,13 @@ export class VariableUsageAnalyzer {
                 invocationWritesByLine.set(effect.writeLine, writes);
             }
         }
-        const interpolatedVariables = this.sanitizer.getInterpolatedVariables(blockLines);
+        const interpolatedVariables = this.sanitizer.getInterpolatedVariables(
+            logicalLines.map((line) => line.text)
+        );
         let isAfterVariablesBlock = false;
 
-        for (let lineIndex = 0; lineIndex < blockLines.length; lineIndex++) {
-            const line = blockLines[lineIndex];
+        for (let lineIndex = 0; lineIndex < logicalLines.length; lineIndex++) {
+            const line = logicalLines[lineIndex].text;
             const trimmedLine = line.trim();
 
             if (!isAfterVariablesBlock) {
@@ -197,7 +187,22 @@ export class VariableUsageAnalyzer {
             }
         }
 
-        return { readVariables, initializedVariables, uninitializedReads };
+        const physicalReads = uninitializedReads.flatMap((read) => {
+            const range = getPhysicalRange(
+                logicalLines[read.line],
+                read.start,
+                read.start + read.name.length
+            );
+            if (!range) {
+                return [];
+            }
+            const { start, end } = range;
+            if (start.line === end.line) {
+                return [{ name: read.name, ...start }];
+            }
+            return [{ name: read.name, ...start, endLine: end.line, endStart: end.start }];
+        });
+        return { readVariables, initializedVariables, uninitializedReads: physicalReads };
     }
 
     public getCallableSignatures(blocks: readonly CallableBlock[]): CallableSignatures {
@@ -244,18 +249,11 @@ export class VariableUsageAnalyzer {
 
         for (let line = 0; line < blockLines.length; line++) {
             const code = blockLines[line];
-            if (!invocation && (line === 0 || !/%\\\s*$/.test(blockLines[line - 1]))) {
-                const last = this.collectNativeEffects(
-                    blockLines,
-                    line,
-                    declaredByName,
-                    effects,
-                    headerLengths
-                );
-                if (last !== undefined) {
-                    line = last;
-                    continue;
-                }
+            if (
+                !invocation &&
+                this.collectNativeEffects(code, line, declaredByName, effects, headerLengths)
+            ) {
+                continue;
             }
             let offset = 0;
 
@@ -300,47 +298,22 @@ export class VariableUsageAnalyzer {
     }
 
     private collectNativeEffects(
-        lines: string[],
-        first: number,
+        code: string,
+        line: number,
         declaredByName: ReadonlyMap<string, DeclaredVariable>,
         effects: InvocationEffect[],
         headerLengths: Map<number, number>
-    ): number | undefined {
-        let last = first;
-        while (last + 1 < lines.length && /%\\\s*$/.test(lines[last])) {
-            last++;
-        }
-        const logical =
-            last === first
-                ? lines[first]
-                : lines
-                      .slice(first, last + 1)
-                      .join('\n')
-                      .replace(/%\\(?=\s*\n)/g, '  ');
-        const native = getNativeStatement(logical);
+    ): boolean {
+        const native = getNativeStatement(code);
         if (!native) {
-            return undefined;
+            return false;
         }
 
         const pending: PendingInvocation = { native, arguments: [{ text: '' }], depth: 0 };
-        // Keep physical offsets for diagnostics. Only parse the destination clause
-        // of selectdb and the bindings before IN of forlist. Inputs remain visible
-        // to the normal read pass, including interpolation on the last line.
-        let base = 0;
-        for (let row = first; row <= last; row++) {
-            const part = lines[row];
-            if (base < native.headEnd) {
-                headerLengths.set(row, Math.min(part.length, native.headEnd - base));
-            }
-            const start = Math.max(0, native.start - base);
-            const end = Math.min(part.length, native.end - base);
-            if (end > start) {
-                this.consumeInvocationCode(part.slice(0, end), row, start, pending);
-            }
-            base += part.length + 1;
-        }
-        this.addInvocationEffects(pending, last, lines[last].length, declaredByName, effects);
-        return last;
+        headerLengths.set(line, native.headEnd);
+        this.consumeInvocationCode(code.slice(0, native.end), line, native.start, pending);
+        this.addInvocationEffects(pending, line, code.length, declaredByName, effects);
+        return true;
     }
 
     private getInvocationStart(
