@@ -1,6 +1,12 @@
 import * as vscode from 'vscode';
 import { endKeywordsRegex, startKeywordsRegex } from './regExpConstants';
 import { findMissingBlockEnds } from './blockStructure/blockStructureAnalyzer';
+import {
+    createCodeScannerState,
+    getCodeOutsideStringsAndComments,
+    getNextCodeScannerState,
+    getLineContinuation,
+} from './util/procCodeScanner';
 
 export const formatterProvider = (): vscode.DocumentFormattingEditProvider => {
     return {
@@ -43,6 +49,7 @@ class UnifaceFormatter {
     private isInContinuation = false;
     private continuationIndent = 0;
     private readonly selectCaseBranchDepths: number[] = [];
+    private blockdataDelimiter: string | null = null;
 
     constructor(
         text: string,
@@ -52,25 +59,45 @@ class UnifaceFormatter {
     }
 
     public format(): string {
+        let scannerState = createCodeScannerState();
+
         for (const line of this.lines) {
+            const scannerResult = getCodeOutsideStringsAndComments(line, scannerState);
+            scannerState = getNextCodeScannerState(line, scannerResult);
+
+            if (this.blockdataDelimiter) {
+                this.formattedLines.push(line);
+                if (line.trim() === this.blockdataDelimiter) {
+                    this.blockdataDelimiter = null;
+                }
+                this.previousLineWasBlank = line.trim() === '';
+                continue;
+            }
+
             const trimmed = line.trim();
 
             const isBlank = trimmed === '';
+            const isContinuation = getLineContinuation(line, scannerResult) !== null;
 
             if (this.handleBlankLine(isBlank)) {
+                continue;
+            }
+            if (scannerResult.isContinuedComment) {
+                this.addFormattedLine(trimmed);
+                this.updateContinuationState(isContinuation);
                 continue;
             }
             if (this.handleDefineDirective(trimmed)) {
                 continue;
             }
 
-            const isContinuation = trimmed.endsWith('%\\');
-            const isSingleLineIf = this.isSingleLineIf(trimmed);
+            const isSingleLineIf = !isContinuation && this.isSingleLineIf(trimmed);
 
             this.adjustDepthForEnd(trimmed);
             this.adjustDepthForSelectCaseBranch(trimmed);
             this.addFormattedLine(trimmed);
             this.updateContinuationState(isContinuation);
+            this.blockdataDelimiter = scannerResult.state.blockdataDelimiter;
             if (!isSingleLineIf) {
                 this.adjustDepthForStart(trimmed);
             }
@@ -80,10 +107,6 @@ class UnifaceFormatter {
     }
 
     private isSingleLineIf(trimmed: string): boolean {
-        if (trimmed.endsWith('%\\')) {
-            return false;
-        }
-
         const ifStart = /^if\s*\(/i.exec(trimmed);
         if (!ifStart) {
             return false;

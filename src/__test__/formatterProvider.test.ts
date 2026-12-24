@@ -38,6 +38,72 @@ suite('UnifaceFormatterProvider', () => {
         assert.strictEqual(edits?.length, 1);
     });
 
+    test('preserves blockdata content and its closing delimiter indentation', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            content: [
+                'entry valid',
+                'dsTexto: blockdata +',
+                '  Sample text, #SAMPLE_TOKEN#',
+                '',
+                '      Preserved block content',
+                '    +',
+                'value = 1',
+                'end',
+            ].join('\n'),
+            language: 'uniface',
+        });
+
+        const edits = await formatterProvider().provideDocumentFormattingEdits(
+            document,
+            { insertSpaces: true, tabSize: 4 },
+            cancellationToken
+        );
+
+        assert.strictEqual(
+            edits?.[0].newText,
+            [
+                'entry valid',
+                '\tdsTexto: blockdata +',
+                '  Sample text, #SAMPLE_TOKEN#',
+                '',
+                '      Preserved block content',
+                '    +',
+                '\tvalue = 1',
+                'end',
+            ].join('\n')
+        );
+    });
+
+    test('does not treat blockdata inside strings or comments as blockdata', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            content: [
+                'entry valid',
+                'message "blockdata +"',
+                '; blockdata +',
+                'value = 1',
+                'end',
+            ].join('\n'),
+            language: 'uniface',
+        });
+
+        const edits = await formatterProvider().provideDocumentFormattingEdits(
+            document,
+            { insertSpaces: true, tabSize: 4 },
+            cancellationToken
+        );
+
+        assert.strictEqual(
+            edits?.[0].newText,
+            [
+                'entry valid',
+                '\tmessage "blockdata +"',
+                '\t; blockdata +',
+                '\tvalue = 1',
+                'end',
+            ].join('\n')
+        );
+    });
+
     test('preserves single-line if statements without increasing subsequent indentation', async () => {
         const document = await vscode.workspace.openTextDocument({
             content: [
@@ -74,7 +140,12 @@ suite('UnifaceFormatterProvider', () => {
 
     test('recognizes a single-line if with a Uniface escaped quote', async () => {
         const document = await vscode.workspace.openTextDocument({
-            content: ['entry valid', 'if (value = "%%" )") message "ready"', 'nextValue = 1', 'end'].join('\n'),
+            content: [
+                'entry valid',
+                'if (value = "%%" )") message "ready"',
+                'nextValue = 1',
+                'end',
+            ].join('\n'),
             language: 'uniface',
         });
 
@@ -84,20 +155,28 @@ suite('UnifaceFormatterProvider', () => {
             cancellationToken
         );
 
-        assert.strictEqual(edits?.[0].newText, ['entry valid', '\tif (value = "%%" )") message "ready"', '\tnextValue = 1', 'end'].join('\n'));
+        assert.strictEqual(
+            edits?.[0].newText,
+            [
+                'entry valid',
+                '\tif (value = "%%" )") message "ready"',
+                '\tnextValue = 1',
+                'end',
+            ].join('\n')
+        );
     });
 
     test('indents selectcase branches and their bodies', async () => {
         const document = await vscode.workspace.openTextDocument({
             content: [
                 'entry valid',
-                'selectcase vStReceita',
-                'case <REC_PENDENTE>',
-                'pStcSaida->statusReceita = <TIPO_CONSULTA_PENDENTES>',
-                'case <REC_ASSINADO>, <REC_FINALIZADO>',
-                'pStcSaida->statusReceita = <TIPO_CONSULTA_ASSINADAS>',
+                'selectcase currentStatus',
+                'case <STATUS_PENDING>',
+                'outputData->status = <STATUS_PENDING>',
+                'case <STATUS_APPROVED>, <STATUS_FINAL>',
+                'outputData->status = <STATUS_APPROVED>',
                 'elsecase',
-                'pStcSaida->statusReceita = <TIPO_CONSULTA_CANCELADAS>',
+                'outputData->status = <STATUS_CANCELLED>',
                 'endselectcase',
                 'end',
             ].join('\n'),
@@ -114,13 +193,13 @@ suite('UnifaceFormatterProvider', () => {
             edits?.[0].newText,
             [
                 'entry valid',
-                '\tselectcase vStReceita',
-                '\t\tcase <REC_PENDENTE>',
-                '\t\t\tpStcSaida->statusReceita = <TIPO_CONSULTA_PENDENTES>',
-                '\t\tcase <REC_ASSINADO>, <REC_FINALIZADO>',
-                '\t\t\tpStcSaida->statusReceita = <TIPO_CONSULTA_ASSINADAS>',
+                '\tselectcase currentStatus',
+                '\t\tcase <STATUS_PENDING>',
+                '\t\t\toutputData->status = <STATUS_PENDING>',
+                '\t\tcase <STATUS_APPROVED>, <STATUS_FINAL>',
+                '\t\t\toutputData->status = <STATUS_APPROVED>',
                 '\t\telsecase',
-                '\t\t\tpStcSaida->statusReceita = <TIPO_CONSULTA_CANCELADAS>',
+                '\t\t\toutputData->status = <STATUS_CANCELLED>',
                 '\tendselectcase',
                 'end',
             ].join('\n')
@@ -185,4 +264,197 @@ suite('UnifaceFormatterProvider', () => {
 
         assert.strictEqual(edits?.[0].newText, document.getText());
     });
+
+    test('aligns UNTIL with REPEAT when its parenthesis is adjacent', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            content: [
+                'entry valid',
+                'repeat',
+                'value = 1',
+                'until ($status < 0)',
+                'repeat',
+                'value = 2',
+                'until($status < 0)',
+                'afterValue = 3',
+                'end',
+            ].join('\n'),
+            language: 'uniface',
+        });
+
+        const edits = await formatterProvider().provideDocumentFormattingEdits(
+            document,
+            { insertSpaces: true, tabSize: 4 },
+            cancellationToken
+        );
+
+        assert.strictEqual(
+            edits?.[0].newText,
+            [
+                'entry valid',
+                '\trepeat',
+                '\t\tvalue = 1',
+                '\tuntil ($status < 0)',
+                '\trepeat',
+                '\t\tvalue = 2',
+                '\tuntil($status < 0)',
+                '\tafterValue = 3',
+                'end',
+            ].join('\n')
+        );
+    });
+
+    test('indents a continuation line whose marker is followed by a comment', async () => {
+        const formatted = await format([
+            'entry valid',
+            'value = 1 + %\\ ; nota',
+            '2',
+            'otherValue = 3',
+            'end',
+        ]);
+
+        assert.strictEqual(
+            formatted,
+            ['entry valid', '\tvalue = 1 + %\\ ; nota', '\t\t2', '\totherValue = 3', 'end'].join(
+                '\n'
+            )
+        );
+    });
+
+    test('does not indent after a line whose marker is inside a closed string', async () => {
+        const formatted = await format(['entry valid', 'x = "a %\\ ; b"', 'y = 2', 'end']);
+
+        assert.strictEqual(
+            formatted,
+            ['entry valid', '\tx = "a %\\ ; b"', '\ty = 2', 'end'].join('\n')
+        );
+    });
+
+    test('does not indent after a block start continued from a comment after a string with a marker', async () => {
+        const formatted = await format([
+            'entry valid',
+            'x = "a %\\ ; b" ; nota %\\',
+            'if (x)',
+            'value = 2',
+            'end',
+        ]);
+
+        assert.strictEqual(
+            formatted,
+            [
+                'entry valid',
+                '\tx = "a %\\ ; b" ; nota %\\',
+                '\t\tif (x)',
+                '\tvalue = 2',
+                'end',
+            ].join('\n')
+        );
+    });
+
+    test('does not indent after a block start on a line continued from a comment', async () => {
+        const formatted = await format([
+            'entry valid',
+            'value = 1 ; nota %\\',
+            'if (x)',
+            'value = 2',
+            'end',
+        ]);
+
+        assert.strictEqual(
+            formatted,
+            ['entry valid', '\tvalue = 1 ; nota %\\', '\t\tif (x)', '\tvalue = 2', 'end'].join('\n')
+        );
+    });
+
+    for (const lineEnding of ['\n', '\r\n']) {
+        for (const suffix of ['', ' ; detalhe']) {
+            test(`preserves comment continuation with ${JSON.stringify(lineEnding)} and suffix ${JSON.stringify(suffix)}`, async () => {
+                const comment = `; exemplo %\\${suffix}`;
+                const formatted = await format(
+                    ['entry valid', comment, 'if (x)', 'value = 2', 'end'],
+                    lineEnding
+                );
+
+                assert.strictEqual(
+                    formatted,
+                    ['entry valid', `\t${comment}`, '\t\tif (x)', '\tvalue = 2', 'end'].join('\n')
+                );
+            });
+        }
+    }
+
+    test('does not outdent for a block end on a line continued from a comment', async () => {
+        const formatted = await format([
+            'entry valid',
+            'if (a)',
+            '; nota %\\',
+            'endif',
+            'value = 1',
+            'endif',
+            'end',
+        ]);
+
+        assert.strictEqual(
+            formatted,
+            [
+                'entry valid',
+                '\tif (a)',
+                '\t\t; nota %\\',
+                '\t\t\tendif',
+                '\t\tvalue = 1',
+                '\tendif',
+                'end',
+            ].join('\n')
+        );
+    });
+
+    test('collapses consecutive blank lines and preserves define directives at zero indentation', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            content: ['#define FLAG', '', '', 'entry valid', 'value = 1', 'end'].join('\n'),
+            language: 'uniface',
+        });
+
+        const edits = await formatterProvider().provideDocumentFormattingEdits(
+            document,
+            { insertSpaces: true, tabSize: 4 },
+            cancellationToken
+        );
+
+        assert.strictEqual(
+            edits?.[0].newText,
+            ['#define FLAG', '', 'entry valid', '\tvalue = 1', 'end'].join('\n')
+        );
+    });
+
+    test('indents continuation lines one level beyond their statement', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            content: ['entry valid', 'value = $concat(first, %\\', 'second)', 'end'].join('\n'),
+            language: 'uniface',
+        });
+
+        const edits = await formatterProvider().provideDocumentFormattingEdits(
+            document,
+            { insertSpaces: true, tabSize: 4 },
+            cancellationToken
+        );
+
+        assert.strictEqual(
+            edits?.[0].newText,
+            ['entry valid', '\tvalue = $concat(first, %\\', '\t\tsecond)', 'end'].join('\n')
+        );
+    });
 });
+
+async function format(lines: string[], lineEnding = '\n'): Promise<string | undefined> {
+    const document = await vscode.workspace.openTextDocument({
+        content: lines.join(lineEnding),
+        language: 'uniface',
+    });
+
+    const edits = await formatterProvider().provideDocumentFormattingEdits(
+        document,
+        { insertSpaces: true, tabSize: 4 },
+        cancellationToken
+    );
+
+    return edits?.[0].newText;
+}

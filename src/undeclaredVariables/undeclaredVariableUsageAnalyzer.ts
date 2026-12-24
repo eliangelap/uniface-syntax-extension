@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import { getGotoTarget, getLabelDeclaration } from '../util/labelSyntax';
+import { getLogicalProcCodeLines, getPhysicalRange } from '../util/logicalProcCode';
 import { BlockCode } from '../code/getBlockAroundPosition.use.case';
 import { DeclaredVariable } from '../code/getVariablesFromBlock.use.case';
 import { GetStatementList } from '../code/getStatementList.use.case';
@@ -13,7 +15,7 @@ export { UndeclaredVariableUsage } from './undeclaredVariableUsage';
 
 export class UndeclaredVariableUsageAnalyzer {
     private readonly statements = new Set(
-        new GetStatementList().execute().map((statement) => statement.toLowerCase())
+        new GetStatementList().execute().map((statement) => statement.name.toLowerCase())
     );
 
     private readonly ignoredWords = new Set(
@@ -29,24 +31,23 @@ export class UndeclaredVariableUsageAnalyzer {
     public getUndeclaredUsages(
         block: BlockCode,
         declaredNames: Iterable<string>,
-        returnValueFunctionNames: Iterable<string> = [],
         declaredVariables: Iterable<DeclaredVariable> = []
     ): UndeclaredVariableUsage[] {
         const declared = new Set([...declaredNames].map((name) => name.toLowerCase()));
-        const returnValueFunctions = new Set(
-            [...returnValueFunctionNames].map((name) => name.toLowerCase())
-        );
         const usages: UndeclaredVariableUsage[] = [];
-        const sanitizedLines = this.sanitizer.sanitizeLines(block.lines);
+        const logicalLines = getLogicalProcCodeLines(block.lines);
+        const sourceLines = logicalLines.map((line) => line.text);
+        const sanitizedLines = this.sanitizer.sanitizeLines(sourceLines);
+        const interpolatedVariables = this.sanitizer.getInterpolatedVariables(sourceLines);
         const labels = this.getLabels(sanitizedLines);
         let isInsideDeclaration = false;
 
-        this.addDefinedConstants(block.lines, declared);
+        this.addDefinedConstants(sanitizedLines, declared);
         this.statementContextAnalyzer.reset();
 
-        for (let lineIndex = 0; lineIndex < block.lines.length; lineIndex++) {
-            const line = block.lines[lineIndex];
-            const trimmedLine = line.trim();
+        for (let lineIndex = 0; lineIndex < logicalLines.length; lineIndex++) {
+            const sanitizedLine = sanitizedLines[lineIndex];
+            const trimmedLine = sanitizedLine.trim();
 
             if (/^(params|variables)\b(?:\s*;.*)?$/i.test(trimmedLine)) {
                 isInsideDeclaration = true;
@@ -66,34 +67,78 @@ export class UndeclaredVariableUsageAnalyzer {
                 continue;
             }
 
-            const sanitizedLine = sanitizedLines[lineIndex];
             this.addUnknownGotoUsage(sanitizedLine, block.startLine + lineIndex, labels, usages);
-
-            const statementContext = this.statementContextAnalyzer.analyze(sanitizedLine);
-            const extractionValidation = this.extractionParameterValidator.validate(
-                statementContext.code,
-                declaredVariables,
-                block.startLine + lineIndex
-            );
-            usages.push(...extractionValidation.invalidUsages);
-            this.addTokenUsages(
-                extractionValidation.code,
+            this.addInterpolatedVariableUsages(
+                interpolatedVariables[lineIndex],
                 block.startLine + lineIndex,
                 declared,
-                returnValueFunctions,
+                usages
+            );
+
+            const statementContext = this.statementContextAnalyzer.analyze(sanitizedLine);
+            const extractionMask = this.extractionParameterValidator.validate(
+                statementContext.code,
+                declaredVariables
+            );
+            this.addTokenUsages(
+                extractionMask.code,
+                block.startLine + lineIndex,
+                declared,
                 statementContext.ignoredTokenStarts,
                 usages
             );
         }
 
-        return usages;
+        return usages.flatMap((usage) => {
+            const { start, end } = usage.range;
+            const logical = logicalLines[start.line - block.startLine];
+            const range = getPhysicalRange(logical, start.character, end.character);
+            if (!range) {
+                return [];
+            }
+            const { start: physicalStart, end: physicalEnd } = range;
+            return [{
+                ...usage,
+                range: new vscode.Range(
+                    block.startLine + physicalStart.line,
+                    physicalStart.start,
+                    block.startLine + physicalEnd.line,
+                    physicalEnd.start
+                ),
+            }];
+        });
+    }
+
+    private addInterpolatedVariableUsages(
+        variables: ReadonlyArray<{ name: string; start: number }>,
+        line: number,
+        declared: ReadonlySet<string>,
+        usages: UndeclaredVariableUsage[]
+    ): void {
+        for (const variable of variables) {
+            if (
+                declared.has(variable.name.toLowerCase()) ||
+                this.ignoredWords.has(variable.name.toLowerCase())
+            ) {
+                continue;
+            }
+
+            usages.push({
+                name: variable.name,
+                range: new vscode.Range(
+                    line,
+                    variable.start,
+                    line,
+                    variable.start + variable.name.length
+                ),
+            });
+        }
     }
 
     private addTokenUsages(
         code: string,
         line: number,
         declared: ReadonlySet<string>,
-        returnValueFunctions: ReadonlySet<string>,
         ignoredTokenStarts: ReadonlySet<number>,
         usages: UndeclaredVariableUsage[]
     ): void {
@@ -108,7 +153,6 @@ export class UndeclaredVariableUsageAnalyzer {
                 ignoredTokenStarts.has(match.index) ||
                 declared.has(name.toLowerCase()) ||
                 isFunctionCall ||
-                (returnValueFunctions.has(name.toLowerCase()) && isFunctionCall) ||
                 this.ignoredWords.has(name.toLowerCase())
             ) {
                 continue;
@@ -134,9 +178,9 @@ export class UndeclaredVariableUsageAnalyzer {
         const labels = new Set<string>();
 
         for (const line of lines) {
-            const label = /^\s*([A-Za-z_]\w*)\s*:/i.exec(line);
+            const label = getLabelDeclaration(line);
             if (label) {
-                labels.add(label[1].toLowerCase());
+                labels.add(label.name.toLowerCase());
             }
         }
 
@@ -149,16 +193,16 @@ export class UndeclaredVariableUsageAnalyzer {
         labels: ReadonlySet<string>,
         usages: UndeclaredVariableUsage[]
     ): void {
-        const goto = /^\s*goto\s+([A-Za-z_]\w*)\b/i.exec(code);
-        if (!goto || labels.has(goto[1].toLowerCase())) {
+        const goto = getGotoTarget(code);
+        if (!goto || labels.has(goto.name.toLowerCase())) {
             return;
         }
 
-        const labelStart = goto.index + goto[0].length - goto[1].length;
+        const labelStart = goto.start;
         usages.push({
-            name: goto[1],
-            range: new vscode.Range(line, labelStart, line, labelStart + goto[1].length),
-            message: `Label "${goto[1]}" is not declared in this block.`,
+            name: goto.name,
+            range: new vscode.Range(line, labelStart, line, labelStart + goto.name.length),
+            message: `Label "${goto.name}" is not declared in this block.`,
             diagnosticCode: unknownLabelDiagnosticCode,
         });
     }

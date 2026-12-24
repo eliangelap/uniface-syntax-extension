@@ -88,14 +88,14 @@ suite('UndeclaredVariableAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry caller',
-                'vStcReceituario->urlDownload = PLURLDOWNLOADREC() + noReturnFunction()',
+                'resultData->downloadUrl = GETSAMPLEURL() + noReturnFunction()',
                 'end',
             ],
         };
         const returnValueFunctionBlock: BlockCode = {
             text: '',
             startLine: 3,
-            lines: ['entry plUrlDownloadRec', 'returns string', 'return ""', 'end'],
+            lines: ['entry getSampleUrl', 'returns string', 'return ""', 'end'],
         };
         const noReturnFunctionBlock: BlockCode = {
             text: '',
@@ -115,7 +115,7 @@ suite('UndeclaredVariableAnalyzer', () => {
             getBlocks: () => [callerBlock, returnValueFunctionBlock, noReturnFunctionBlock],
             getVariables: (block) =>
                 block === callerBlock
-                    ? [{ name: 'vStcReceituario', dataType: 'struct', line: 1 }]
+                    ? [{ name: 'resultData', dataType: 'struct', line: 1 }]
                     : [],
             getParameters: () => [],
         });
@@ -125,11 +125,18 @@ suite('UndeclaredVariableAnalyzer', () => {
         assert.deepStrictEqual(publisher.usages, []);
     });
 
-    test('uses declared data types to validate extraction parameters', async () => {
+    test('ignores extraction parameters from declared parameters', async () => {
         const block: BlockCode = {
             text: '',
             startLine: 0,
-            lines: ['entry sample', 'result = vDtTransacao[h]', 'end'],
+            lines: [
+                'entry sample',
+                'params',
+                'numeric numericParameter :in',
+                'endparams',
+                'result = numericParameter[1:4] + numericParameter[5:8]',
+                'end',
+            ],
         };
         const document = await vscode.workspace.openTextDocument({
             content: block.lines.join('\n'),
@@ -138,11 +145,8 @@ suite('UndeclaredVariableAnalyzer', () => {
         const publisher = new DiagnosticPublisherStub();
         const analyzer = new UndeclaredVariableAnalyzer(publisher, undefined, {
             getBlocks: () => [block],
-            getVariables: () => [
-                { name: 'result', dataType: 'numeric', line: 1 },
-                { name: 'vDtTransacao', dataType: 'datetime', line: 1 },
-            ],
-            getParameters: () => [],
+            getVariables: () => [{ name: 'result', dataType: 'numeric', line: 4 }],
+            getParameters: () => [{ name: 'numericParameter', dataType: 'numeric', line: 2 }],
         });
 
         analyzer.analyzeDocument(document);

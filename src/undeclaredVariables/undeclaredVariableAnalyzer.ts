@@ -9,6 +9,7 @@ import {
     UndeclaredVariablesDiagnosticPublisherContract,
 } from './undeclaredVariablesDiagnosticPublisher';
 import { UndeclaredVariableUsageAnalyzer } from './undeclaredVariableUsageAnalyzer';
+import { DocumentAnalysisSnapshot } from '../util/documentAnalysisSnapshot';
 
 interface UndeclaredVariableAnalyzerDependencies {
     getBlocks(document: vscode.TextDocument): BlockCode[];
@@ -45,7 +46,6 @@ export class UndeclaredVariableAnalyzer implements vscode.Disposable {
             return;
         }
 
-        const returnValueFunctionNames = this.getReturnValueFunctionNames(blocks);
         const usages = blocks.flatMap((block) => {
             const declaredVariables = [
                 ...this.dependencies.getVariables(block),
@@ -56,7 +56,25 @@ export class UndeclaredVariableAnalyzer implements vscode.Disposable {
             return this.usageAnalyzer.getUndeclaredUsages(
                 block,
                 declaredNames,
-                returnValueFunctionNames,
+                declaredVariables
+            );
+        });
+
+        this.publisher.publish(document, usages);
+    }
+
+    public analyzeSnapshot(snapshot: DocumentAnalysisSnapshot): void {
+        const { document, blocks, missingBlockEnds } = snapshot;
+        if (document.languageId !== 'uniface' || missingBlockEnds.length > 0 || blocks.length === 0) {
+            this.publisher.clear(document);
+            return;
+        }
+
+        const usages = blocks.flatMap((block) => {
+            const declaredVariables = [...block.variables, ...block.parameters];
+            return this.usageAnalyzer.getUndeclaredUsages(
+                block,
+                declaredVariables.map((variable) => variable.name),
                 declaredVariables
             );
         });
@@ -66,15 +84,6 @@ export class UndeclaredVariableAnalyzer implements vscode.Disposable {
 
     public clearDiagnostics(document: vscode.TextDocument): void {
         this.publisher.clear(document);
-    }
-
-    private getReturnValueFunctionNames(blocks: BlockCode[]): string[] {
-        return blocks.flatMap((block) => {
-            const functionName = /^\s*(?:entry|function)\s+([A-Za-z_]\w*)\b/i.exec(block.lines[0]);
-            const hasReturnValue = block.lines.some((line) => /^\s*returns\s+\w+\b/i.test(line));
-
-            return functionName && hasReturnValue ? [functionName[1]] : [];
-        });
     }
 
     public dispose(): void {

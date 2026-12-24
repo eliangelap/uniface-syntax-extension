@@ -14,7 +14,7 @@ interface TextMatePattern {
 suite('Uniface TextMate grammar', () => {
     function getGrammarPath(): string {
         const extension = vscode.extensions.all.find(
-            (candidate) => candidate.packageJSON.name === 'uniface-syntax-extension'
+            (candidate) => candidate.packageJSON.name === 'uniface-sintax-extension'
         );
 
         assert.ok(extension, 'The Uniface extension must be loaded for grammar tests.');
@@ -75,5 +75,16 @@ suite('Uniface TextMate grammar', () => {
             singleQuotePattern.patterns?.map((pattern) => pattern.match),
             ['%%%', "%%'", '%%']
         );
+    });
+
+    test('defines blockdata as a string region closed by its opening delimiter', () => {
+        const grammar = JSON.parse(fs.readFileSync(getGrammarPath(), 'utf8')) as {
+            repository: { blockdata: { patterns: TextMatePattern[] } };
+        };
+        const blockdata = grammar.repository.blockdata.patterns[0];
+
+        assert.strictEqual(blockdata.name, 'string.unquoted.blockdata.uniface');
+        assert.strictEqual(blockdata.begin, '(?i)\\bblockdata\\s+([^\\s])');
+        assert.strictEqual(blockdata.end, '^\\s*\\1\\s*$');
     });
 });

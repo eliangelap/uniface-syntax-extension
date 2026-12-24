@@ -5,16 +5,28 @@ import { GetEntriesCompletionList } from './code/getEntriesCompletionList.use.ca
 import { GetParametersFromBlock } from './code/getParametersFromBlock.use.case';
 import { GetUnifaceProcFunctionList } from './code/getUnifaceProcFunctionList.use.case';
 import { GetVariablesFromBlock } from './code/getVariablesFromBlock.use.case';
-import { StringListToCompletionItems } from './code/stringListToCompletionItems.use.case';
 import { VariablesToCompletionItems } from './code/variablesToCompletionItems.use.case';
+import { GetSnippetDefinitions } from './snippets/getSnippetDefinitions.use.case';
+import { CustomSnippetsCompletionItems } from './snippets/customSnippetsCompletionItems';
 import { CodeAnalyzer } from './util/codeAnalyzer.use.case';
+import { isBlockdataLine } from './util/procCodeScanner';
+import { GetStructMemberCompletions } from './structTypes/getStructMemberCompletions';
 
 export class CompletionItemProvider implements vscode.CompletionItemProvider {
-    public provideCompletionItems = (document: vscode.TextDocument, position: vscode.Position) => {
+    public provideCompletionItems = (
+        document: vscode.TextDocument,
+        position: vscode.Position,
+        _token?: vscode.CancellationToken,
+        context?: vscode.CompletionContext
+    ) => {
         const completions: vscode.CompletionItem[] = [];
+        const documentLines = document.getText().split('\n');
         const lineText = document.lineAt(position).text.trim();
 
-        if (CodeAnalyzer.isLineCommented(lineText)) {
+        if (
+            CodeAnalyzer.isLineCommented(lineText) ||
+            isBlockdataLine(documentLines, position.line)
+        ) {
             return [];
         }
 
@@ -24,43 +36,80 @@ export class CompletionItemProvider implements vscode.CompletionItemProvider {
             return this.removeDuplicateCompletions(entries);
         }
 
+        const isTriggeredByArrow = this.isTriggeredByArrow(context);
         const blockText = new GetBlockAroundPosition().execute(document, position);
 
         if (!blockText) {
-            return [];
+            return isTriggeredByArrow ? [] : this.getSnippetCompletions();
         }
 
         const parameters = new GetParametersFromBlock().execute(blockText);
         const variables = new GetVariablesFromBlock().execute(blockText);
+        const memberCompletions = new GetStructMemberCompletions().execute(
+            documentLines,
+            position,
+            [...parameters, ...variables]
+        );
+
+        if (memberCompletions) {
+            return memberCompletions;
+        }
+
+        if (isTriggeredByArrow) {
+            return [];
+        }
+
         const reservedFunctions = new GetUnifaceProcFunctionList().execute();
         const dollarPrefixedTokenRange = this.getDollarPrefixedTokenRange(document, position);
 
         completions.push(
-            ...new StringListToCompletionItems().execute(
-                new GetStatementList().execute(),
-                vscode.CompletionItemKind.Keyword
-            ),
+            ...this.getStatementCompletions(),
             ...new VariablesToCompletionItems().execute(
                 [...parameters, ...variables],
                 dollarPrefixedTokenRange ?? undefined
-            )
+            ),
+            ...this.getSnippetCompletions()
         );
 
         if (dollarPrefixedTokenRange) {
-            const procFunctionCompletions = new StringListToCompletionItems().execute(
-                reservedFunctions.map((proc) => proc.name),
-                vscode.CompletionItemKind.Method
-            );
+            const procFunctionCompletions = reservedFunctions.map((procFunction) => {
+                const completion = new vscode.CompletionItem(
+                    procFunction.name,
+                    vscode.CompletionItemKind.Method
+                );
 
-            for (const completion of procFunctionCompletions) {
+                completion.insertText = procFunction.name;
                 completion.range = dollarPrefixedTokenRange;
-            }
+                completion.documentation = new vscode.MarkdownString(
+                    `[Official documentation](${procFunction.link})`
+                );
+
+                if (procFunction.deprecated) {
+                    completion.tags = [vscode.CompletionItemTag.Deprecated];
+                    completion.detail = 'Deprecated';
+                }
+
+                return completion;
+            });
 
             completions.push(...procFunctionCompletions);
         }
 
         return this.removeDuplicateCompletions(completions);
     };
+
+    private isTriggeredByArrow(context: vscode.CompletionContext | undefined): boolean {
+        return (
+            context?.triggerKind === vscode.CompletionTriggerKind.TriggerCharacter &&
+            context.triggerCharacter === '>'
+        );
+    }
+
+    private getSnippetCompletions(): vscode.CompletionItem[] {
+        return new CustomSnippetsCompletionItems().execute(
+            new GetSnippetDefinitions().execute(vscode.workspace.getConfiguration('uniface'))
+        );
+    }
 
     private getDollarPrefixedTokenRange(
         document: vscode.TextDocument,
@@ -74,6 +123,38 @@ export class CompletionItemProvider implements vscode.CompletionItemProvider {
         }
 
         return new vscode.Range(position.line, match.index, position.line, position.character);
+    }
+
+    private getStatementCompletions(): vscode.CompletionItem[] {
+        return new GetStatementList().execute().map((statement) => {
+            const completion = new vscode.CompletionItem(
+                statement.name,
+                vscode.CompletionItemKind.Keyword
+            );
+            completion.insertText = statement.name;
+
+            if (statement.docs || statement.syntax || statement.link) {
+                const documentation = new vscode.MarkdownString();
+                if (statement.docs) {
+                    documentation.appendMarkdown(statement.docs);
+                }
+                if (statement.syntax) {
+                    documentation.appendCodeblock(statement.syntax, 'uniface');
+                }
+                if (statement.link) {
+                    documentation.appendMarkdown(`\n\n[Official documentation](${statement.link})`);
+                }
+                completion.documentation = documentation;
+            }
+            if (statement.params.length > 0) {
+                completion.detail = statement.params.join(', ');
+            }
+            if (statement.deprecated) {
+                completion.tags = [vscode.CompletionItemTag.Deprecated];
+                completion.detail = 'Deprecated';
+            }
+            return completion;
+        });
     }
 
     private removeDuplicateCompletions(

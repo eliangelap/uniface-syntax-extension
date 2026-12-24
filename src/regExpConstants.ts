@@ -33,7 +33,7 @@ const endKeywords = [
     'endselectcase',
     'endtry',
 ];
-export const endKeywordsRegex = String.raw`^(${endKeywords.join('|')})(\s+.*)?\s*(;.*)?$`;
+export const endKeywordsRegex = String.raw`^(${endKeywords.join('|')})(?=\s|\(|;|$)(?:\s.*|\(.*|;.*)?$`;
 
 const startKeywords = [
     'entry',
@@ -47,7 +47,7 @@ const startKeywords = [
     'variables',
     'params',
     'forlist',
-    'forlist\\/id',
+    String.raw`forlist\/id`,
     'selectcase',
     'try',
 ];

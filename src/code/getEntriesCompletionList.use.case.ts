@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { GetEntriesList } from './getEntriesList.use.case';
 import { DeclaredModule } from './types/declaredModule';
-import { getCodeOutsideStringsAndComments } from '../util/procCodeScanner';
+import { scanProcLineAt } from '../util/procCodeScanner';
 
 export class GetEntriesCompletionList {
     public execute(
@@ -10,15 +10,37 @@ export class GetEntriesCompletionList {
     ): vscode.CompletionItem[] {
         const completions: vscode.CompletionItem[] = [];
         const declaredModules: DeclaredModule[] = new GetEntriesList().execute(document);
+        const lines = document.getText().split('\n');
 
-        const textBeforeCursor = getCodeOutsideStringsAndComments(
-            document.lineAt(position).text.slice(0, position.character)
-        ).code;
+        const scannedLine = scanProcLineAt(lines, position.line);
+        if (!scannedLine || scannedLine.isBlockdata) {
+            return completions;
+        }
 
-        if (/\bcall\s+(?:[A-Za-z_]\w*)?$/i.test(textBeforeCursor)) {
+        const textBeforeCursor = scannedLine.code.slice(0, position.character);
+
+        const callMatch = /\bcall\s+([A-Za-z_]\w*)?$/i.exec(textBeforeCursor);
+
+        if (callMatch) {
+            const typedEntryName = callMatch[1] ?? '';
+            const entryNameRange = new vscode.Range(
+                position.line,
+                position.character - typedEntryName.length,
+                position.line,
+                position.character
+            );
             const entryItems = declaredModules.map((entry) => {
                 const entryName = entry.name.trim();
-                return new vscode.CompletionItem(entryName, vscode.CompletionItemKind.Method);
+                const completion = new vscode.CompletionItem(
+                    entryName,
+                    vscode.CompletionItemKind.Method
+                );
+
+                completion.insertText = entryName;
+                completion.filterText = entryName.toLowerCase();
+                completion.range = entryNameRange;
+
+                return completion;
             });
             completions.push(...entryItems);
         }
