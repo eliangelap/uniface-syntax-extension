@@ -2,6 +2,7 @@ import { UnusedLabelsAnalyzer } from './unusedLabels/unusedLabelsAnalyzer';
 import * as vscode from 'vscode';
 import { CompletionItemProvider } from './completionProvider';
 import { UnifaceDefinitionProvider } from './definition/entryDefinition';
+import { StructTypeHoverProvider } from './structTypes/structTypeHoverProvider';
 import { formatterProvider } from './formatterProvider';
 import { registerGoldDecorationEvents } from './gold/goldDecorator';
 import { registerGoldInterceptor } from './gold/goldHandler';
@@ -20,6 +21,7 @@ import { DeclareVariableCommand } from './undeclaredVariables/declareVariableCom
 import { DeclareParameterCommand } from './undeclaredVariables/declareParameterCommand';
 import { BlockStructureAnalyzer } from './blockStructure/blockStructureAnalyzer';
 import { DeclarationValidationAnalyzer } from './declarationValidation/declarationValidationAnalyzer';
+import { TypeMismatchAnalyzer } from './structTypes/typeMismatchAnalyzer';
 import { DocumentAnalysisSnapshot, DocumentAnalysisSnapshotBuilder } from './util/documentAnalysisSnapshot';
 
 interface PromptAndInsert {
@@ -67,6 +69,7 @@ export function activate(context: vscode.ExtensionContext) {
     const undeclaredVariableAnalyzer = new UndeclaredVariableAnalyzer();
     const blockStructureAnalyzer = new BlockStructureAnalyzer();
     const declarationValidationAnalyzer = new DeclarationValidationAnalyzer();
+    const typeMismatchAnalyzer = new TypeMismatchAnalyzer();
     const unusedLabelsAnalyzer = new UnusedLabelsAnalyzer();
     const declarationCommand = new DeclareVariableCommand();
     const parameterDeclarationCommand = new DeclareParameterCommand();
@@ -75,6 +78,7 @@ export function activate(context: vscode.ExtensionContext) {
         undeclaredVariableAnalyzer,
         blockStructureAnalyzer,
         declarationValidationAnalyzer,
+        typeMismatchAnalyzer,
         unusedLabelsAnalyzer,
     ];
     const analysisTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -123,9 +127,10 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand(declareParameterCommand, (uri, name, usageLine) => {
             return parameterDeclarationCommand.execute(uri, name, usageLine);
         }),
-        vscode.languages.registerCompletionItemProvider('uniface', new CompletionItemProvider()),
+        vscode.languages.registerCompletionItemProvider('uniface', new CompletionItemProvider(), '>'),
         vscode.languages.registerDocumentFormattingEditProvider('uniface', formatterProvider()),
         vscode.languages.registerDefinitionProvider('uniface', new UnifaceDefinitionProvider()),
+        vscode.languages.registerHoverProvider('uniface', new StructTypeHoverProvider()),
         vscode.languages.registerCodeActionsProvider(
             'uniface',
             new UndeclaredVariableQuickFixProvider(),
@@ -155,6 +160,7 @@ export function activate(context: vscode.ExtensionContext) {
             undeclaredVariableAnalyzer.clearDiagnostics(doc);
             blockStructureAnalyzer.clearDiagnostics(doc);
             declarationValidationAnalyzer.clearDiagnostics(doc);
+            typeMismatchAnalyzer.clearDiagnostics(doc);
             unusedLabelsAnalyzer.clearDiagnostics(doc);
         }),
         {
@@ -169,6 +175,7 @@ export function activate(context: vscode.ExtensionContext) {
         undeclaredVariableAnalyzer,
         blockStructureAnalyzer,
         declarationValidationAnalyzer,
+        typeMismatchAnalyzer,
         unusedLabelsAnalyzer
     );
 

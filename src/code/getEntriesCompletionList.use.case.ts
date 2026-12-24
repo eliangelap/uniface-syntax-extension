@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { GetEntriesList } from './getEntriesList.use.case';
 import { DeclaredModule } from './types/declaredModule';
-import { getCodeOutsideStringsAndComments, isBlockdataLine } from '../util/procCodeScanner';
+import { scanProcLineAt } from '../util/procCodeScanner';
 
 export class GetEntriesCompletionList {
     public execute(
@@ -12,13 +12,12 @@ export class GetEntriesCompletionList {
         const declaredModules: DeclaredModule[] = new GetEntriesList().execute(document);
         const lines = document.getText().split('\n');
 
-        if (isBlockdataLine(lines, position.line)) {
+        const scannedLine = scanProcLineAt(lines, position.line);
+        if (!scannedLine || scannedLine.isBlockdata) {
             return completions;
         }
 
-        const textBeforeCursor = getCodeOutsideStringsAndComments(
-            document.lineAt(position).text.slice(0, position.character)
-        ).code;
+        const textBeforeCursor = scannedLine.code.slice(0, position.character);
 
         const callMatch = /\bcall\s+([A-Za-z_]\w*)?$/i.exec(textBeforeCursor);
 

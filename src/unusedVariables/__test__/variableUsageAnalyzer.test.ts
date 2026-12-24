@@ -590,4 +590,20 @@ suite('VariableUsageAnalyzer', () => {
 
         assert.deepStrictEqual([...usedVariables], []);
     });
+
+    test('does not end the variables block at endvariables inside a continued comment', () => {
+        const usedVariables = new VariableUsageAnalyzer().getUsedVariables(
+            [
+                'variables',
+                'string value, value2, unusedValue ; nota %\\',
+                'endvariables',
+                'value = 1',
+                'endvariables',
+                'value2 = value2 + 2',
+            ],
+            variables
+        );
+
+        assert.deepStrictEqual([...usedVariables], ['value2']);
+    });
 });

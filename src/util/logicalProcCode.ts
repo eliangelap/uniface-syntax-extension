@@ -2,7 +2,7 @@ import {
     createCodeScannerState,
     getCodeOutsideStringsAndComments,
     getCodeOutsideStringsAndCommentsLines,
-    getContinuationMarkerIndex,
+    getLineContinuationMarkerIndex,
     getNextCodeScannerState,
 } from './procCodeScanner';
 
@@ -32,8 +32,8 @@ export function getLogicalProcCodeLines(lines: readonly string[]): ILogicalProcL
 
     for (const [line, raw] of lines.entries()) {
         const scan = getCodeOutsideStringsAndComments(raw, state);
-        state = getNextCodeScannerState(raw, scan.state);
-        const marker = scan.isBlockdata ? undefined : getContinuationMarkerIndex(raw);
+        state = getNextCodeScannerState(raw, scan);
+        const marker = scan.isBlockdata ? undefined : getLineContinuationMarkerIndex(raw, scan);
         const part = raw.slice(0, marker ?? raw.replace(/\r$/, '').length);
         spans.push({ line, start: length, end: length + part.length });
         length += part.length;

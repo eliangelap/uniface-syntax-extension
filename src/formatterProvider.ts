@@ -5,6 +5,7 @@ import {
     createCodeScannerState,
     getCodeOutsideStringsAndComments,
     getNextCodeScannerState,
+    getLineContinuation,
 } from './util/procCodeScanner';
 
 export const formatterProvider = (): vscode.DocumentFormattingEditProvider => {
@@ -62,7 +63,7 @@ class UnifaceFormatter {
 
         for (const line of this.lines) {
             const scannerResult = getCodeOutsideStringsAndComments(line, scannerState);
-            scannerState = getNextCodeScannerState(line, scannerResult.state);
+            scannerState = getNextCodeScannerState(line, scannerResult);
 
             if (this.blockdataDelimiter) {
                 this.formattedLines.push(line);
@@ -76,16 +77,21 @@ class UnifaceFormatter {
             const trimmed = line.trim();
 
             const isBlank = trimmed === '';
+            const isContinuation = getLineContinuation(line, scannerResult) !== null;
 
             if (this.handleBlankLine(isBlank)) {
+                continue;
+            }
+            if (scannerResult.isContinuedComment) {
+                this.addFormattedLine(trimmed);
+                this.updateContinuationState(isContinuation);
                 continue;
             }
             if (this.handleDefineDirective(trimmed)) {
                 continue;
             }
 
-            const isContinuation = trimmed.endsWith('%\\');
-            const isSingleLineIf = this.isSingleLineIf(trimmed);
+            const isSingleLineIf = !isContinuation && this.isSingleLineIf(trimmed);
 
             this.adjustDepthForEnd(trimmed);
             this.adjustDepthForSelectCaseBranch(trimmed);
@@ -101,10 +107,6 @@ class UnifaceFormatter {
     }
 
     private isSingleLineIf(trimmed: string): boolean {
-        if (trimmed.endsWith('%\\')) {
-            return false;
-        }
-
         const ifStart = /^if\s*\(/i.exec(trimmed);
         if (!ifStart) {
             return false;

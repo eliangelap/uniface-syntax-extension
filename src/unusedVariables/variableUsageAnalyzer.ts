@@ -112,17 +112,15 @@ export class VariableUsageAnalyzer {
         let isAfterVariablesBlock = false;
 
         for (let lineIndex = 0; lineIndex < logicalLines.length; lineIndex++) {
-            const line = logicalLines[lineIndex].text;
-            const trimmedLine = line.trim();
+            const code = codeLines[lineIndex];
 
             if (!isAfterVariablesBlock) {
-                if (/^endvariables\b(?:\s*;.*)?$/i.test(trimmedLine)) {
+                if (/^endvariables$/i.test(code.trim())) {
                     isAfterVariablesBlock = true;
                 }
                 continue;
             }
 
-            const code = codeLines[lineIndex];
             const assignment = this.getAssignment(code, declaredByName);
             if (assignment?.isForCounter) {
                 // The loop checks the counter even when its body never references it.

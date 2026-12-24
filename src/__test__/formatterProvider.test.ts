@@ -140,7 +140,12 @@ suite('UnifaceFormatterProvider', () => {
 
     test('recognizes a single-line if with a Uniface escaped quote', async () => {
         const document = await vscode.workspace.openTextDocument({
-            content: ['entry valid', 'if (value = "%%" )") message "ready"', 'nextValue = 1', 'end'].join('\n'),
+            content: [
+                'entry valid',
+                'if (value = "%%" )") message "ready"',
+                'nextValue = 1',
+                'end',
+            ].join('\n'),
             language: 'uniface',
         });
 
@@ -150,7 +155,15 @@ suite('UnifaceFormatterProvider', () => {
             cancellationToken
         );
 
-        assert.strictEqual(edits?.[0].newText, ['entry valid', '\tif (value = "%%" )") message "ready"', '\tnextValue = 1', 'end'].join('\n'));
+        assert.strictEqual(
+            edits?.[0].newText,
+            [
+                'entry valid',
+                '\tif (value = "%%" )") message "ready"',
+                '\tnextValue = 1',
+                'end',
+            ].join('\n')
+        );
     });
 
     test('indents selectcase branches and their bodies', async () => {
@@ -290,6 +303,110 @@ suite('UnifaceFormatterProvider', () => {
         );
     });
 
+    test('indents a continuation line whose marker is followed by a comment', async () => {
+        const formatted = await format([
+            'entry valid',
+            'value = 1 + %\\ ; nota',
+            '2',
+            'otherValue = 3',
+            'end',
+        ]);
+
+        assert.strictEqual(
+            formatted,
+            ['entry valid', '\tvalue = 1 + %\\ ; nota', '\t\t2', '\totherValue = 3', 'end'].join(
+                '\n'
+            )
+        );
+    });
+
+    test('does not indent after a line whose marker is inside a closed string', async () => {
+        const formatted = await format(['entry valid', 'x = "a %\\ ; b"', 'y = 2', 'end']);
+
+        assert.strictEqual(
+            formatted,
+            ['entry valid', '\tx = "a %\\ ; b"', '\ty = 2', 'end'].join('\n')
+        );
+    });
+
+    test('does not indent after a block start continued from a comment after a string with a marker', async () => {
+        const formatted = await format([
+            'entry valid',
+            'x = "a %\\ ; b" ; nota %\\',
+            'if (x)',
+            'value = 2',
+            'end',
+        ]);
+
+        assert.strictEqual(
+            formatted,
+            [
+                'entry valid',
+                '\tx = "a %\\ ; b" ; nota %\\',
+                '\t\tif (x)',
+                '\tvalue = 2',
+                'end',
+            ].join('\n')
+        );
+    });
+
+    test('does not indent after a block start on a line continued from a comment', async () => {
+        const formatted = await format([
+            'entry valid',
+            'value = 1 ; nota %\\',
+            'if (x)',
+            'value = 2',
+            'end',
+        ]);
+
+        assert.strictEqual(
+            formatted,
+            ['entry valid', '\tvalue = 1 ; nota %\\', '\t\tif (x)', '\tvalue = 2', 'end'].join('\n')
+        );
+    });
+
+    for (const lineEnding of ['\n', '\r\n']) {
+        for (const suffix of ['', ' ; detalhe']) {
+            test(`preserves comment continuation with ${JSON.stringify(lineEnding)} and suffix ${JSON.stringify(suffix)}`, async () => {
+                const comment = `; exemplo %\\${suffix}`;
+                const formatted = await format(
+                    ['entry valid', comment, 'if (x)', 'value = 2', 'end'],
+                    lineEnding
+                );
+
+                assert.strictEqual(
+                    formatted,
+                    ['entry valid', `\t${comment}`, '\t\tif (x)', '\tvalue = 2', 'end'].join('\n')
+                );
+            });
+        }
+    }
+
+    test('does not outdent for a block end on a line continued from a comment', async () => {
+        const formatted = await format([
+            'entry valid',
+            'if (a)',
+            '; nota %\\',
+            'endif',
+            'value = 1',
+            'endif',
+            'end',
+        ]);
+
+        assert.strictEqual(
+            formatted,
+            [
+                'entry valid',
+                '\tif (a)',
+                '\t\t; nota %\\',
+                '\t\t\tendif',
+                '\t\tvalue = 1',
+                '\tendif',
+                'end',
+            ].join('\n')
+        );
+    });
+
     test('collapses consecutive blank lines and preserves define directives at zero indentation', async () => {
         const document = await vscode.workspace.openTextDocument({
             content: ['#define FLAG', '', '', 'entry valid', 'value = 1', 'end'].join('\n'),
@@ -326,3 +443,18 @@ suite('UnifaceFormatterProvider', () => {
         );
     });
 });
+
+async function format(lines: string[], lineEnding = '\n'): Promise<string | undefined> {
+    const document = await vscode.workspace.openTextDocument({
+        content: lines.join(lineEnding),
+        language: 'uniface',
+    });
+
+    const edits = await formatterProvider().provideDocumentFormattingEdits(
+        document,
+        { insertSpaces: true, tabSize: 4 },
+        cancellationToken
+    );
+
+    return edits?.[0].newText;
+}

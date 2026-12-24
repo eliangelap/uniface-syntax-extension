@@ -1,22 +1,26 @@
 import { variableRegex } from '../regExpConstants';
 import { BlockCode } from './getBlockAroundPosition.use.case';
 import { DeclaredItem } from './types/declaredModule';
-import { getCodeOutsideStringsAndCommentsLines } from '../util/procCodeScanner';
+import { ProcLinesScanner, scanProcLines } from '../util/procCodeScanner';
+import { getTypeAnnotation, withTypeAnnotation } from './typeAnnotation';
 
 export interface DeclaredVariable extends DeclaredItem {
     dataType: string;
+    typeAnnotation?: string;
 }
 
 export class GetVariablesFromBlock {
+    constructor(private readonly scanLines: ProcLinesScanner = scanProcLines) {}
+
     public execute = (block: BlockCode): DeclaredVariable[] => {
         let inVariableBlock = false;
         const variables: DeclaredVariable[] = [];
         const blockStartLine = block.startLine;
 
-        const codeLines = getCodeOutsideStringsAndCommentsLines(block.lines);
+        const scannedLines = this.scanLines(block.lines);
 
-        for (let i = 0; i < codeLines.length; i++) {
-            const line = codeLines[i].trim();
+        for (let i = 0; i < scannedLines.length; i++) {
+            const line = scannedLines[i].code.trim();
             if (/^variables\b(?:\s*;.*)?$/i.test(line)) {
                 inVariableBlock = true;
                 continue;
@@ -30,13 +34,23 @@ export class GetVariablesFromBlock {
                 break;
             }
 
-            variables.push(...this.extractVariables(line, blockStartLine + i));
+            variables.push(
+                ...this.extractVariables(
+                    line,
+                    blockStartLine + i,
+                    getTypeAnnotation(scannedLines[i].comment)
+                )
+            );
         }
 
         return variables;
     };
 
-    private readonly extractVariables = (codeLine: string, lineNumber: number): DeclaredVariable[] => {
+    private readonly extractVariables = (
+        codeLine: string,
+        lineNumber: number,
+        typeAnnotation: string | undefined
+    ): DeclaredVariable[] => {
         const variables: DeclaredVariable[] = [];
         const declaration = codeLine.split(';', 1)[0].trim();
         const varMatch = new RegExp(`^${variableRegex}`, 'i').exec(declaration);
@@ -52,11 +66,12 @@ export class GetVariablesFromBlock {
             .filter((name) => /^\w+$/.test(name));
 
         for (const name of variableNames) {
-            variables.push({
-                dataType: varMatch[1],
-                name,
-                line: lineNumber,
-            });
+            variables.push(
+                withTypeAnnotation(
+                    { dataType: varMatch[1], name, line: lineNumber },
+                    typeAnnotation
+                )
+            );
         }
 
         return variables;

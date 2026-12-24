@@ -1,10 +1,10 @@
 import {
-    CodeScannerState,
     createCodeScannerState,
     getCodeOutsideStringsAndComments,
-    getContinuationMarkerIndex,
+    getLineContinuationMarkerIndex,
     getNextCodeScannerState,
     getUnifaceStringEscapeLength,
+    getLineContinuation,
     StringDelimiter,
 } from '../util/procCodeScanner';
 
@@ -15,17 +15,17 @@ export interface InterpolatedVariableReference {
 
 export class ProcCodeSanitizer {
     public sanitize(line: string): string {
-        return this.sanitizeLine(line, createCodeScannerState()).code;
+        return this.maskNonVariables(getCodeOutsideStringsAndComments(line).code);
     }
 
     public sanitizeLines(lines: readonly string[]): string[] {
         let state = createCodeScannerState();
 
         return lines.map((line) => {
-            const result = this.sanitizeLine(line, state);
-            state = getNextCodeScannerState(line, result.state);
+            const result = getCodeOutsideStringsAndComments(line, state);
+            state = getNextCodeScannerState(line, result);
 
-            return result.code;
+            return this.maskNonVariables(result.code);
         });
     }
 
@@ -35,23 +35,28 @@ export class ProcCodeSanitizer {
         let scannerState = createCodeScannerState();
 
         return lines.map((line) => {
-            const wasInsideComment = scannerState.isInsideComment;
             const scannerResult = getCodeOutsideStringsAndComments(line, scannerState);
-            scannerState = getNextCodeScannerState(line, scannerResult.state);
+            scannerState = getNextCodeScannerState(line, scannerResult);
 
-            if (scannerResult.isBlockdata || wasInsideComment) {
+            if (scannerResult.isContinuedComment) {
                 delimiter = null;
                 isInsideInterpolation = false;
                 return [];
             }
 
-            const marker = getContinuationMarkerIndex(line);
+            if (scannerResult.isBlockdata) {
+                delimiter = null;
+                isInsideInterpolation = false;
+                return [];
+            }
+
+            const marker = getLineContinuationMarkerIndex(line, scannerResult);
             const references = this.getInterpolatedVariablesFromLine(
                 line.slice(0, marker ?? line.length),
                 delimiter,
                 isInsideInterpolation
             );
-            const isContinuation = marker !== undefined && !scannerState.isInsideComment;
+            const isContinuation = getLineContinuation(line, scannerResult) === 'code';
             delimiter = isContinuation ? references.delimiter : null;
             isInsideInterpolation = isContinuation ? references.isInsideInterpolation : false;
 
@@ -59,18 +64,8 @@ export class ProcCodeSanitizer {
         });
     }
 
-    private sanitizeLine(
-        line: string,
-        initialState: CodeScannerState
-    ): { code: string; state: CodeScannerState } {
-        const codeOutsideStringsAndComments = getCodeOutsideStringsAndComments(
-            line,
-            initialState
-        );
-
-        return {
-            state: codeOutsideStringsAndComments.state,
-            code: codeOutsideStringsAndComments.code
+    private maskNonVariables(code: string): string {
+        return code
             .replace(/<[A-Za-z_]\w*>/g, (constant) => ' '.repeat(constant.length))
             .replace(/\b[A-Za-z_]\w*\.[A-Za-z_]\w*(?:\/init\b)?\b(?!\s*\[)/gi, (entityField) =>
                 ' '.repeat(entityField.length)
@@ -80,8 +75,7 @@ export class ProcCodeSanitizer {
             )
             .replace(/(->\s*)([A-Za-z_]\w*)/g, (_access, operator, field) =>
                 `${operator}${' '.repeat(field.length)}`
-            ),
-        };
+            );
     }
 
     private getInterpolatedVariablesFromLine(
@@ -129,11 +123,7 @@ export class ProcCodeSanitizer {
             }
 
             if (isInsideInterpolation) {
-                if (
-                    character === '%' &&
-                    line[index + 1] === '%' &&
-                    line[index + 2] === '%'
-                ) {
+                if (character === '%' && line[index + 1] === '%' && line[index + 2] === '%') {
                     isInsideInterpolation = false;
                     index += 2;
                 }
@@ -186,5 +176,4 @@ export class ProcCodeSanitizer {
             start: expressionStart + reference.index + reference[0].indexOf(reference[1]),
         };
     }
-
 }

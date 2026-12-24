@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { GetEntriesList } from '../code/getEntriesList.use.case';
-import { getCodeOutsideStringsAndComments, isBlockdataLine } from '../util/procCodeScanner';
+import { scanProcLineAt } from '../util/procCodeScanner';
 
 export class UnifaceDefinitionProvider implements vscode.DefinitionProvider {
     public provideDefinition(
@@ -12,12 +12,12 @@ export class UnifaceDefinitionProvider implements vscode.DefinitionProvider {
             return null;
         }
 
-        if (isBlockdataLine(document.getText().split('\n'), position.line)) {
+        const scannedLine = scanProcLineAt(document.getText().split('\n'), position.line);
+        if (!scannedLine || scannedLine.isBlockdata) {
             return null;
         }
 
-        const lineText = document.lineAt(position.line).text;
-        const codeLine = getCodeOutsideStringsAndComments(lineText).code;
+        const codeLine = scannedLine.code;
         const callRegex = /\bcall\s+(\w+)\b/gi;
         let callMatch: RegExpExecArray | null;
 

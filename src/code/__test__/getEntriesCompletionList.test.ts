@@ -59,7 +59,10 @@ suite('GetEntriesCompletionList', () => {
                 ['AB_ALPHA', 'abBeta']
             );
             assert.ok(
-                completions.every((completion) => completion.filterText === completion.label.toString().toLowerCase())
+                completions.every(
+                    (completion) =>
+                        completion.filterText === completion.label.toString().toLowerCase()
+                )
             );
             assert.ok(
                 completions.every(
@@ -95,13 +98,21 @@ suite('GetEntriesCompletionList', () => {
 
         const completionList = new GetEntriesCompletionList();
 
-        assert.deepStrictEqual(
-            completionList.execute(document, new vscode.Position(2, 19)),
-            []
+        assert.deepStrictEqual(completionList.execute(document, new vscode.Position(2, 19)), []);
+        assert.deepStrictEqual(completionList.execute(document, new vscode.Position(3, 13)), []);
+    });
+
+    test('does not list entries for a call on a line continued from a comment', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            content: 'entry targetEntry\nend\n; nota %\\\ncall \n',
+            language: 'uniface',
+        });
+
+        const completions = new GetEntriesCompletionList().execute(
+            document,
+            new vscode.Position(3, 5)
         );
-        assert.deepStrictEqual(
-            completionList.execute(document, new vscode.Position(3, 13)),
-            []
-        );
+
+        assert.deepStrictEqual(completions, []);
     });
 });

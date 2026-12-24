@@ -90,7 +90,9 @@ suite('ProcCodeSanitizer', () => {
         const lines = ['dsTexto: blockdata +', 'undeclaredValue = 1', '+', 'actualValue = 1'];
         const sanitizedLines = new ProcCodeSanitizer().sanitizeLines(lines);
 
-        assert.ok(sanitizedLines.slice(0, 3).every((line) => !/undeclaredValue|blockdata/.test(line)));
+        assert.ok(
+            sanitizedLines.slice(0, 3).every((line) => !/undeclaredValue|blockdata/.test(line))
+        );
         assert.match(sanitizedLines[3], /actualValue/);
     });
 
@@ -131,6 +133,49 @@ suite('ProcCodeSanitizer', () => {
             [{ name: 'missingSingle', start: 22 }],
         ]);
     });
+
+    test('ignores interpolations on a line continued from a comment', () => {
+        const lines = ['; nota %\\', 'message "%%ignoredValue%%%"', 'message "%%usedValue%%%"'];
+
+        const references = new ProcCodeSanitizer().getInterpolatedVariables(lines);
+
+        assert.deepStrictEqual(references, [[], [], [{ name: 'usedValue', start: 11 }]]);
+    });
+
+    test('masks the code of a line continued from a comment', () => {
+        const lines = ['x = 1 ; nota %\\', 'y = z'];
+
+        assert.deepStrictEqual(new ProcCodeSanitizer().sanitizeLines(lines)[1], '     ');
+    });
+
+    test('ignores interpolations on a line continued from a comment followed by another comment', () => {
+        const lines = ['; nota %\\ ; detalhe', 'message "%%ignoredValue%%%"'];
+
+        const references = new ProcCodeSanitizer().getInterpolatedVariables(lines);
+
+        assert.deepStrictEqual(references, [[], []]);
+    });
+
+    test('keeps the code of a line continued from code followed by a comment', () => {
+        const lines = ['x = 1 %\\ ; nota', 'y = z'];
+
+        assert.deepStrictEqual(new ProcCodeSanitizer().sanitizeLines(lines)[1], 'y = z');
+    });
+
+    test('masks the line continued from a comment after a string holding a marker', () => {
+        const lines = ['x = "a %\\ ; b" ; nota %\\', 'y = z'];
+
+        assert.deepStrictEqual(new ProcCodeSanitizer().sanitizeLines(lines)[1], '     ');
+    });
+
+    test('resets the string state after a line continued from a comment', () => {
+        const lines = ['x = "%%$ a ; b %\\', 'c', 'message "%%vUsed%%%"'];
+
+        const references = new ProcCodeSanitizer().getInterpolatedVariables(lines);
+
+        assert.deepStrictEqual(references[2], [{ name: 'vUsed', start: 11 }]);
+    });
+
     test('ignores interpolations in a continued comment and resumes on the next statement', () => {
         const lines = [
             '; comment %\\',
