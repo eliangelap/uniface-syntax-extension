@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.2](https://github.com/eliangelap/uniface-syntax-extension/compare/v2.1.1...v2.1.2) (2026-12-24)
+
+### Bug Fixes
+
+* **marketplace:** 🐛 gera o ícone PNG de 512 × 512 pixels a partir do SVG existente e testa as dimensões permitidas, sem alterar a identidade ou funcionalidades da extensão.
+
 ## [2.1.1](https://github.com/eliangelap/uniface-syntax-extension/compare/v2.1.0...v2.1.1) (2026-12-24)
 
 ### Bug Fixes

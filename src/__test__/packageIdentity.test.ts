@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 type PackageManifest = {
     name: string;
     displayName: string;
+    icon: string;
     publisher: string;
     version: string;
 };
@@ -34,5 +35,15 @@ suite('Package identity', () => {
         assert.equal(lock.version, pkg.version);
         assert.equal(lock.packages[''].name, pkg.name);
         assert.equal(lock.packages[''].version, pkg.version);
+    });
+
+    test('uses a Marketplace-compatible PNG icon', () => {
+        const icon = readFileSync(resolve(root, pkg.icon));
+        assert.equal(icon.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+        assert.equal(icon.subarray(12, 16).toString('ascii'), 'IHDR');
+        const width = icon.readUInt32BE(16);
+        const height = icon.readUInt32BE(20);
+        assert.ok(width >= 128 && width <= 1024, `Marketplace icon width: ${width}`);
+        assert.ok(height >= 128 && height <= 1024, `Marketplace icon height: ${height}`);
     });
 });
