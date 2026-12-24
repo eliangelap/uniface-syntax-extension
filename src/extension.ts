@@ -1,3 +1,4 @@
+import { UnusedLabelsAnalyzer } from './unusedLabels/unusedLabelsAnalyzer';
 import * as vscode from 'vscode';
 import { CompletionItemProvider } from './completionProvider';
 import { UnifaceDefinitionProvider } from './definition/entryDefinition';
@@ -69,6 +70,7 @@ export function activate(context: vscode.ExtensionContext) {
     const blockStructureAnalyzer = new BlockStructureAnalyzer();
     const declarationValidationAnalyzer = new DeclarationValidationAnalyzer();
     const typeMismatchAnalyzer = new TypeMismatchAnalyzer();
+    const unusedLabelsAnalyzer = new UnusedLabelsAnalyzer();
     const declarationCommand = new DeclareVariableCommand();
     const parameterDeclarationCommand = new DeclareParameterCommand();
     const analyzers: SnapshotAnalyzer[] = [
@@ -77,6 +79,7 @@ export function activate(context: vscode.ExtensionContext) {
         blockStructureAnalyzer,
         declarationValidationAnalyzer,
         typeMismatchAnalyzer,
+        unusedLabelsAnalyzer,
     ];
     const analysisTimers = new Map<string, ReturnType<typeof setTimeout>>();
     const snapshotBuilder = new DocumentAnalysisSnapshotBuilder();
@@ -136,6 +139,7 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.languages.registerSignatureHelpProvider(
             { language: 'uniface' },
             new UnifaceSignatureHelpProvider(),
+            ' ',
             '(',
             ','
         ),
@@ -157,6 +161,7 @@ export function activate(context: vscode.ExtensionContext) {
             blockStructureAnalyzer.clearDiagnostics(doc);
             declarationValidationAnalyzer.clearDiagnostics(doc);
             typeMismatchAnalyzer.clearDiagnostics(doc);
+            unusedLabelsAnalyzer.clearDiagnostics(doc);
         }),
         {
             dispose: () => {
@@ -170,7 +175,8 @@ export function activate(context: vscode.ExtensionContext) {
         undeclaredVariableAnalyzer,
         blockStructureAnalyzer,
         declarationValidationAnalyzer,
-        typeMismatchAnalyzer
+        typeMismatchAnalyzer,
+        unusedLabelsAnalyzer
     );
 
     for (const document of vscode.workspace.textDocuments) {

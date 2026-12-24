@@ -88,14 +88,14 @@ suite('UndeclaredVariableAnalyzer', () => {
             startLine: 0,
             lines: [
                 'entry caller',
-                'vStcReceituario->urlDownload = PLURLDOWNLOADREC() + noReturnFunction()',
+                'resultData->downloadUrl = GETSAMPLEURL() + noReturnFunction()',
                 'end',
             ],
         };
         const returnValueFunctionBlock: BlockCode = {
             text: '',
             startLine: 3,
-            lines: ['entry plUrlDownloadRec', 'returns string', 'return ""', 'end'],
+            lines: ['entry getSampleUrl', 'returns string', 'return ""', 'end'],
         };
         const noReturnFunctionBlock: BlockCode = {
             text: '',
@@ -115,7 +115,7 @@ suite('UndeclaredVariableAnalyzer', () => {
             getBlocks: () => [callerBlock, returnValueFunctionBlock, noReturnFunctionBlock],
             getVariables: (block) =>
                 block === callerBlock
-                    ? [{ name: 'vStcReceituario', dataType: 'struct', line: 1 }]
+                    ? [{ name: 'resultData', dataType: 'struct', line: 1 }]
                     : [],
             getParameters: () => [],
         });
@@ -132,9 +132,9 @@ suite('UndeclaredVariableAnalyzer', () => {
             lines: [
                 'entry sample',
                 'params',
-                'numeric pCdSafra :in',
+                'numeric numericParameter :in',
                 'endparams',
-                'result = pCdSafra[1:4] + pCdSafra[5:8]',
+                'result = numericParameter[1:4] + numericParameter[5:8]',
                 'end',
             ],
         };
@@ -146,7 +146,7 @@ suite('UndeclaredVariableAnalyzer', () => {
         const analyzer = new UndeclaredVariableAnalyzer(publisher, undefined, {
             getBlocks: () => [block],
             getVariables: () => [{ name: 'result', dataType: 'numeric', line: 4 }],
-            getParameters: () => [{ name: 'pCdSafra', dataType: 'numeric', line: 2 }],
+            getParameters: () => [{ name: 'numericParameter', dataType: 'numeric', line: 2 }],
         });
 
         analyzer.analyzeDocument(document);

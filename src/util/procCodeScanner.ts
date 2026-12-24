@@ -30,6 +30,10 @@ export function createCodeScannerState(): CodeScannerState {
     };
 }
 
+export function getContinuationMarkerIndex(line: string): number | undefined {
+    return /%\\[ \t]*(?:;.*)?\r?$/.exec(line)?.index;
+}
+
 export type LineContinuation = 'comment' | 'code';
 
 /** `%\\` followed only by spaces and tabs, optionally before a CRLF line ending. */
@@ -62,6 +66,22 @@ export function getLineContinuation(
     // An open string masks its own marker, so it is read from the raw line.
     const { stringDelimiter, isInsideInterpolation } = result.state;
     return (stringDelimiter || isInsideInterpolation) && MARKER_AT_END.test(line) ? 'code' : null;
+}
+
+/** Returns the physical marker position only when the scanner confirms a continuation. */
+export function getLineContinuationMarkerIndex(line: string, result: CodeScanResult): number | undefined {
+    const continuation = getLineContinuation(line, result);
+    if (!continuation) {
+        return undefined;
+    }
+    if (continuation === 'code') {
+        const codeMarker = result.code.lastIndexOf('%\\');
+        if (codeMarker !== -1) {
+            return codeMarker;
+        }
+    }
+    const marker = line.lastIndexOf('%\\');
+    return marker === -1 ? undefined : marker;
 }
 
 export function getNextCodeScannerState(
@@ -180,6 +200,7 @@ export function getCodeOutsideStringsAndComments(
             state: {
                 ...createCodeScannerState(),
                 blockdataDelimiter: isClosingLine ? null : blockdataDelimiter,
+                isInsideComment: false,
             },
         };
     }

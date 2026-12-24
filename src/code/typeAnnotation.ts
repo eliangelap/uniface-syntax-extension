@@ -6,9 +6,9 @@ export function getTypeAnnotation(comment: string | null): string | undefined {
     return comment ? typeAnnotationRegex.exec(comment.trim())?.[1] : undefined;
 }
 
-export function withTypeAnnotation(
-    variable: DeclaredVariable,
+export function withTypeAnnotation<T extends DeclaredVariable>(
+    variable: T,
     typeAnnotation: string | undefined
-): DeclaredVariable {
+): T {
     return typeAnnotation ? { ...variable, typeAnnotation } : variable;
 }

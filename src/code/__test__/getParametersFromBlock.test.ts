@@ -33,11 +33,13 @@ suite('GetParametersFromBlock', () => {
                 dataType: 'string',
                 name: 'firstParameter',
                 line: 12,
+                direction: 'in',
             },
             {
                 dataType: 'numeric',
                 name: 'secondParameter',
                 line: 14,
+                direction: 'inout',
             },
         ]);
     });
@@ -68,8 +70,8 @@ suite('GetParametersFromBlock', () => {
         const parameters = new GetParametersFromBlock().execute(block);
 
         assert.deepStrictEqual(parameters, [
-            { dataType: 'struct', name: 'pStcEntrada', line: 2, typeAnnotation: 'TStcInPessoa' },
-            { dataType: 'string', name: 'pLsSaida', line: 3, typeAnnotation: 'TStcOutPessoa' },
+            { dataType: 'struct', name: 'pStcEntrada', line: 2, direction: 'in', typeAnnotation: 'TStcInPessoa' },
+            { dataType: 'string', name: 'pLsSaida', line: 3, direction: 'out', typeAnnotation: 'TStcOutPessoa' },
         ]);
     });
 
@@ -97,7 +99,7 @@ suite('GetParametersFromBlock', () => {
 
         const parameters = new GetParametersFromBlock().execute(block);
 
-        assert.deepStrictEqual(parameters, [{ dataType: 'string', name: 'pDsTexto', line: 1 }]);
+        assert.deepStrictEqual(parameters, [{ dataType: 'string', name: 'pDsTexto', line: 1, direction: 'in' }]);
     });
     test('accepts whitespace between the comment marker and the type annotation', () => {
         const block = buildBlock([
@@ -109,7 +111,7 @@ suite('GetParametersFromBlock', () => {
         const parameters = new GetParametersFromBlock().execute(block);
 
         assert.deepStrictEqual(parameters, [
-            { dataType: 'struct', name: 'pStcA', line: 1, typeAnnotation: 'TEndereco' },
+            { dataType: 'struct', name: 'pStcA', line: 1, direction: 'in', typeAnnotation: 'TEndereco' },
         ]);
     });
 
@@ -131,7 +133,7 @@ suite('GetParametersFromBlock', () => {
         const parameters = new GetParametersFromBlock().execute(block);
 
         assert.deepStrictEqual(parameters, [
-            { dataType: 'struct', name: 'pStcPessoa', line: 27, typeAnnotation: 'TStcInPessoa' },
+            { dataType: 'struct', name: 'pStcPessoa', line: 27, direction: 'in', typeAnnotation: 'TStcInPessoa' },
         ]);
     });
 
@@ -162,8 +164,8 @@ suite('GetParametersFromBlock', () => {
             const parameters = new GetParametersFromBlock().execute(block);
 
             assert.deepStrictEqual(parameters, [
-                { dataType: 'string', name: 'a', line: 1 },
-                { dataType: 'string', name: 'b', line: 3, typeAnnotation: 'TB' },
+                { dataType: 'string', name: 'a', line: 1, direction: 'in' },
+                { dataType: 'string', name: 'b', line: 3, direction: 'in', typeAnnotation: 'TB' },
             ]);
         });
     });
