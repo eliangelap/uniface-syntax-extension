@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.1](https://github.com/eliangelap/uniface-syntax-extension/compare/v2.1.0...v2.1.1) (2026-12-24)
+
+### Bug Fixes
+
+* **marketplace:** 🐛 altera o nome visível para Uniface ProcScript Tools, preservando o identificador `eliangela.uniface-sintax-extension` e as funcionalidades da versão 2.1.0.
+
 ## [2.1.0](https://github.com/eliangelap/uniface-syntax-extension/compare/v2.0.0...v2.1.0) (2026-10-27)
 
 
