@@ -2,10 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.2](https://github.com/eliangelap/uniface-syntax-extension/compare/v2.1.1...v2.1.2) (2026-12-24)
+
+### Bug Fixes
+
+* **marketplace:** 🐛 gera o ícone PNG de 512 × 512 pixels a partir do SVG existente e testa as dimensões permitidas, sem alterar a identidade ou funcionalidades da extensão.
+
+## [2.1.1](https://github.com/eliangelap/uniface-syntax-extension/compare/v2.1.0...v2.1.1) (2026-12-24)
+
+### Bug Fixes
+
+* **marketplace:** 🐛 altera o nome visível para Uniface ProcScript Tools, preservando o identificador `eliangela.uniface-sintax-extension` e as funcionalidades da versão 2.1.0.
+
 ## [2.1.0](https://github.com/eliangelap/uniface-syntax-extension/compare/v2.0.0...v2.1.0) (2026-10-27)
 
 
 ### Features
+
+* **tipagem de structs:** ✨ permite anotar parâmetros e variáveis com `;@type`, sugerir membros após `->`, exibir tipos no hover e diagnosticar atribuições incompatíveis ([#72](https://github.com/eliangelap/uniface-syntax-extension/pull/72))
 
 * **parâmetros:** ✨ adicionada declaração rápida de parâmetros ([af3ab87](https://github.com/eliangelap/uniface-syntax-extension/commit/af3ab87e702e941532eb20388a469d09e09cdb8d))
 * **variáveis:** ✨ diagnostica leituras anteriores à inicialização e considera direções de parâmetros em `call` e `activate`, além dos destinos de `selectdb` ([ba4eb2d](https://github.com/eliangelap/uniface-syntax-extension/commit/ba4eb2d), [5a05ea6](https://github.com/eliangelap/uniface-syntax-extension/commit/5a05ea6))
@@ -15,6 +29,8 @@ All notable changes to this project will be documented in this file. See [standa
 
 
 ### Bug Fixes
+
+* **mapeamento ProcScript:** 🐛 preserva posições físicas em linhas continuadas, distingue código de comentários (LF e CRLF), corrige referências a labels e resolução de chamadas qualificadas ([#71](https://github.com/eliangelap/uniface-syntax-extension/pull/71), [#72](https://github.com/eliangelap/uniface-syntax-extension/pull/72))
 
 * **análise:** 🐛 corrige mascaramento de código Uniface ([e9183a9](https://github.com/eliangelap/uniface-syntax-extension/commit/e9183a994ac945b71fccbff5f37f63e08f4aaa75))
 * **blockdata:** 🐛 corrige análise em blocos de dados ([cc3c53d](https://github.com/eliangelap/uniface-syntax-extension/commit/cc3c53d15533b2cdcbdde8033a96b8e326ff1419))
