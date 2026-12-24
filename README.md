@@ -1,4 +1,4 @@
-# Uniface Syntax
+# Uniface ProcScript Tools
 
 A Visual Studio Code extension for Uniface and ProcScript files. It adds language support for `.uniface` and `.proc` files, plus editor tools for authoring, navigation, formatting, GOLD characters, code assistance, and diagnostics.
 
@@ -158,7 +158,7 @@ Supported sequences include `+;`, `+=`, `+!`, `+<`, `+>`, `+&`, `+|`, `+?`, and 
 
 ## Install
 
-Install [Uniface Syntax from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=eliangela.uniface-sintax-extension).
+Install [Uniface ProcScript Tools from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=eliangela.uniface-sintax-extension).
 
 ## Development
 

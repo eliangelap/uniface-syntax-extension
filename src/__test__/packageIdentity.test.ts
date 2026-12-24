@@ -28,7 +28,7 @@ suite('Package identity', () => {
     test('preserves the Marketplace identity and keeps the lockfile synchronized', () => {
         assert.equal(pkg.publisher, 'eliangela');
         assert.equal(pkg.name, 'uniface-sintax-extension');
-        assert.equal(pkg.displayName, 'Uniface Syntax');
+        assert.equal(pkg.displayName, 'Uniface ProcScript Tools');
 
         assert.equal(lock.name, pkg.name);
         assert.equal(lock.version, pkg.version);
