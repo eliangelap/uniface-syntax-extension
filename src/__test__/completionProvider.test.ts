@@ -3,6 +3,31 @@ import * as vscode from 'vscode';
 import { CompletionItemProvider } from '../completionProvider';
 
 suite('CompletionItemProvider', () => {
+    test('keeps component suggestions distinct from locals and global prefixes', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            language: 'uniface',
+            content: [
+                'entry sample',
+                'params',
+                '$textoResumo$ : out',
+                'string textoResumo : in',
+                'endparams',
+                '$tex',
+                '$$tex',
+                'end',
+            ].join('\n'),
+        });
+        const provider = new CompletionItemProvider();
+        const itemsAt = (line: number) =>
+            provider.provideCompletionItems(document, document.lineAt(line).range.end);
+        const items = itemsAt(5);
+        const component = items.find((item) => item.insertText === '$textoResumo$');
+        assert.strictEqual(component?.label, '$textoResumo$');
+        assert.deepStrictEqual(component.range, new vscode.Range(5, 0, 5, 4));
+        assert.ok(items.some((item) => item.label === 'string textoResumo'));
+        assert.ok(!itemsAt(6).some((item) => item.insertText === '$textoResumo$'));
+    });
+
     test('lists statements in a code block', async () => {
         const document = await vscode.workspace.openTextDocument({
             content: 'entry sampleEntry\n\nend\n',

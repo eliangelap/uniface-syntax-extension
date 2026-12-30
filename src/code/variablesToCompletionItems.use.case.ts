@@ -19,7 +19,7 @@ export class VariablesToCompletionItems {
 
             variableNames.add(normalizedName);
             const completionItem = new vscode.CompletionItem(
-                `${declaredVariable.dataType} ${variableName}`,
+                declaredVariable.dataType ? `${declaredVariable.dataType} ${variableName}` : variableName,
                 vscode.CompletionItemKind.Variable
             );
 

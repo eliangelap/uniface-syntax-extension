@@ -183,13 +183,17 @@ code --extensionDevelopmentPath=.
 | `npm run compile`     | Type-checks, lints, and bundles the extension with esbuild.          |
 | `npm run watch`       | Watches TypeScript and esbuild changes.                              |
 | `npm run package`     | Creates a production bundle in `dist/`.                              |
-| `npm test`            | Compiles the project and runs the extension tests in a VS Code host. |
+| `npm run test:unit` | Runs unit tests in Node.js without opening VS Code. |
+| `npm run test:integration` | Runs only the tests that need the VS Code Extension Host. |
+| `npm test`            | Compiles the project and runs all tests in a VS Code host. |
 | `npm run test:virtual` | Runs the VS Code tests with a virtual display.                       |
 | `npm run test:coverage` | Runs the virtual-display tests and writes coverage reports.          |
 | `npm run create:release` | Packages the extension as a VSIX with the local VSCE dependency.    |
 | `npm run release`     | Creates a version and changelog update with standard-version.        |
 
 Tests live next to the code they cover, inside `__test__` directories. For example, tests for `src/code/getDeclaredModulesList.use.case.ts` are located in `src/code/__test__/`.
+
+Add the compiled path of each new Node-only test file to `.vscode-test.unit.cjs`. All other test files run in the integration suite by default.
 
 ## Contributing
 

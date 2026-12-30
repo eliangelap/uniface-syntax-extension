@@ -3,6 +3,56 @@ import * as vscode from 'vscode';
 import { UnifaceSignatureHelpProvider } from '../signatureHelpProvider';
 
 suite('UnifaceSignatureHelpProvider', () => {
+    for (const { args, declarations, names } of [
+        {
+            args: ['vQuantidade', 'vResumo'],
+            declarations: ['numeric pQuantidade : out', '$textoResumo$ : out'],
+            names: ['pQuantidade', '$textoResumo$'],
+        },
+        ...['', 'string '].map((type) => ({
+            args: ['vEntrada', 'vResumo', 'vLimite'],
+            declarations: ['numeric pEntrada : in', `${type}$textoResumo$ : out`, 'numeric pLimite : in'],
+            names: ['pEntrada', '$textoResumo$', 'pLimite'],
+        })),
+    ]) {
+        test(`selects every argument for ${declarations.join(', ')}`, async () => {
+            const call = `call gerarResumo(${args.join(', ')})`;
+            const content = [
+                'entry executarExemplo',
+                call,
+                'end',
+                'entry gerarResumo',
+                'params',
+                ...declarations,
+                'endparams',
+                '$textoResumo$ = "Exemplo concluido"',
+                'end',
+            ].join('\n');
+            const document = await vscode.workspace.openTextDocument({ content, language: 'uniface' });
+            const editor = await vscode.window.showTextDocument(document);
+            const provider = new UnifaceSignatureHelpProvider();
+            const source = new vscode.CancellationTokenSource();
+            try {
+                for (const [index, arg] of args.entries()) {
+                    const position = new vscode.Position(1, call.indexOf(arg) + arg.length);
+                    editor.selection = new vscode.Selection(position, position);
+                    const help = provider.provideSignatureHelp(
+                        document,
+                        position,
+                        source.token,
+                        {} as vscode.SignatureHelpContext
+                    ) as vscode.SignatureHelp;
+
+                    assert.strictEqual(help.signatures[0].label, `gerarResumo(${names.join(', ')})`);
+                    assert.deepStrictEqual(help.signatures[0].parameters.map((item) => item.label), names);
+                    assert.strictEqual(help.activeParameter, index);
+                }
+            } finally {
+                source.dispose();
+            }
+        });
+    }
+
     test('finds function signatures regardless of casing', async () => {
         const document = await vscode.workspace.openTextDocument({
             content: '$curentproperties(',
