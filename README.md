@@ -206,6 +206,17 @@ npm run test:virtual
 npm run test:coverage
 ```
 
+### Creating branches from issues
+
+When development starts, add the `create-branch` label to an open issue with exactly one of `bug` or `enhancement`. The workflow creates a branch from `develop` and links it under Development:
+
+- `bug`: `hotfix/123-corrigir-indentacao`
+- `enhancement`: `feature/124-renomear-variaveis`
+
+Names contain the issue number and a lowercase ASCII slug of up to 64 characters. Accents, punctuation and spaces are normalized. Issues with an existing linked branch or open linked pull request are skipped. If the labels are ambiguous or the branch name already exists, the workflow fails without overwriting anything. After correcting the issue, remove and reapply `create-branch` to retry. The workflow uses the repository's temporary GitHub Actions token and does not create or merge pull requests. Existing branches are unchanged.
+
+Run the automation tests without installing extension dependencies: `node --test .github/scripts/create-issue-branch.test.cjs`.
+
 ## License
 
 This project is distributed under the [LICENSE](LICENSE) in this repository.
