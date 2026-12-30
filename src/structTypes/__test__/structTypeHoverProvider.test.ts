@@ -46,6 +46,16 @@ function markdownOf(hover: vscode.Hover | null | undefined): string {
 }
 
 suite('StructTypeHoverProvider', () => {
+    test('resolves the annotated component parameter by its full name', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            content: content.replaceAll('pStc', '$dados$'),
+            language: 'uniface',
+        });
+        const character = document.lineAt(usageLine).text.lastIndexOf('numero') + 1;
+
+        assert.match(markdownOf(await hoverAt(document, character)), /numero: string/);
+    });
+
     test('should hover a member of an annotated variable with the word range', async () => {
         const document = await openDocument();
         const character = document.lineAt(usageLine).text.indexOf('numero') + 1;
