@@ -1,4 +1,6 @@
 import * as assert from 'node:assert';
+import { GetParametersFromBlock } from '../../code/getParametersFromBlock.use.case';
+import { GetVariablesFromBlock } from '../../code/getVariablesFromBlock.use.case';
 import { DeclaredVariable } from '../../code/getVariablesFromBlock.use.case';
 import { CallableSignatures, VariableUsageAnalyzer } from '../variableUsageAnalyzer';
 
@@ -8,6 +10,43 @@ suite('VariableUsageAnalyzer', () => {
         { name: 'value2', dataType: 'string', line: 2 },
         { name: 'unusedValue', dataType: 'string', line: 2 },
     ];
+
+    test('reads both inputs and initializes only the middle output from a parsed entry call', () => {
+        const block = (lines: string[]) => ({ lines, startLine: 0, text: lines.join('\n') });
+        const target = block([
+            'entry gerarResumo',
+            'params',
+            'numeric pEntrada : in',
+            '$textoResumo$ : out',
+            'numeric pLimite : in',
+            'endparams',
+            'end',
+        ]);
+        const caller = block([
+            'entry executarExemplo',
+            'variables',
+            'numeric vEntrada, vLimite',
+            'string vResumo',
+            'endvariables',
+            'call gerarResumo(vEntrada, vResumo, vLimite)',
+            'end',
+        ]);
+        const analyzer = new VariableUsageAnalyzer();
+        const signatures = analyzer.getCallableSignatures([
+            { ...target, parameters: new GetParametersFromBlock().execute(target) },
+        ]);
+        const variables = new GetVariablesFromBlock().execute(caller);
+        const usage = analyzer.getUsageSummary(caller.lines, variables, signatures);
+
+        assert.deepStrictEqual(usage.readVariables, new Set(['vEntrada', 'vLimite']));
+        assert.deepStrictEqual(usage.initializedVariables, new Set(['vResumo']));
+        assert.deepStrictEqual(usage.uninitializedReads.map((read) => read.name), ['vEntrada', 'vLimite']);
+
+        const initialized = [...caller.lines];
+        initialized.splice(5, 0, 'vEntrada = 1', 'vLimite = 10');
+        initialized.splice(-1, 0, 'return vResumo');
+        assert.deepStrictEqual(analyzer.getUsageSummary(initialized, variables, signatures).uninitializedReads, []);
+    });
 
     test('finds variables read in executable code after endvariables', () => {
         const usedVariables = new VariableUsageAnalyzer().getUsedVariables(

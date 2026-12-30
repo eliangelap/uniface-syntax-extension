@@ -23,6 +23,23 @@ class DiagnosticPublisherStub implements DeclarationValidationDiagnosticPublishe
 }
 
 suite('DeclarationValidationAnalyzer', () => {
+    test('allows a local with the same base name as a component parameter', async () => {
+        const document = await createDocument([
+            'entry sample',
+            'params',
+            'string $textoResumo$ : out',
+            'endparams',
+            'variables',
+            'numeric textoResumo',
+            'endvariables',
+            'end',
+        ]);
+        const publisher = new DiagnosticPublisherStub();
+        new DeclarationValidationAnalyzer(publisher).analyzeDocument(document);
+
+        assert.deepStrictEqual(publisher.issues, []);
+    });
+
     test('reports duplicate names in variables and params without casing differences', async () => {
         const block = createBlock([
             'entry sample',

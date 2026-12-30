@@ -21,7 +21,8 @@ export class CompletionItemProvider implements vscode.CompletionItemProvider {
     ) => {
         const completions: vscode.CompletionItem[] = [];
         const documentLines = document.getText().split('\n');
-        const lineText = document.lineAt(position).text.trim();
+        const line = document.lineAt(position).text;
+        const lineText = line.trim();
 
         if (
             CodeAnalyzer.isLineCommented(lineText) ||
@@ -60,13 +61,19 @@ export class CompletionItemProvider implements vscode.CompletionItemProvider {
         }
 
         const reservedFunctions = new GetUnifaceProcFunctionList().execute();
-        const dollarPrefixedTokenRange = this.getDollarPrefixedTokenRange(document, position);
+        const dollarPrefixedTokenRange = this.getDollarPrefixedTokenRange(line, position);
+        const isGlobal = dollarPrefixedTokenRange && line[dollarPrefixedTokenRange.start.character - 1] === '$';
+        const suggestedParameters = isGlobal
+            ? parameters.filter((parameter) => !parameter.name.startsWith('$'))
+            : parameters;
 
         completions.push(
             ...this.getStatementCompletions(),
             ...new VariablesToCompletionItems().execute(
-                [...parameters, ...variables],
-                dollarPrefixedTokenRange ?? undefined
+                [...suggestedParameters, ...variables],
+                dollarPrefixedTokenRange
+                    ? this.getComponentTokenRange(line, dollarPrefixedTokenRange)
+                    : undefined
             ),
             ...this.getSnippetCompletions()
         );
@@ -112,10 +119,10 @@ export class CompletionItemProvider implements vscode.CompletionItemProvider {
     }
 
     private getDollarPrefixedTokenRange(
-        document: vscode.TextDocument,
+        line: string,
         position: vscode.Position
     ): vscode.Range | null {
-        const textBeforeCursor = document.lineAt(position).text.slice(0, position.character);
+        const textBeforeCursor = line.slice(0, position.character);
         const match = /\$\w*$/.exec(textBeforeCursor);
 
         if (match?.index === undefined) {
@@ -123,6 +130,19 @@ export class CompletionItemProvider implements vscode.CompletionItemProvider {
         }
 
         return new vscode.Range(position.line, match.index, position.line, position.character);
+    }
+
+    private getComponentTokenRange(line: string, prefix: vscode.Range): vscode.Range {
+        const { start, end } = prefix;
+        if (end.character === start.character + 1) {
+            const closedToken = /\$\w+\$$/.exec(line.slice(0, end.character));
+            if (closedToken) {
+                return new vscode.Range(start.line, closedToken.index, end.line, end.character);
+            }
+        }
+
+        const suffix = /^\w*\$?/.exec(line.slice(end.character))?.[0] ?? '';
+        return new vscode.Range(start.line, start.character, end.line, end.character + suffix.length);
     }
 
     private getStatementCompletions(): vscode.CompletionItem[] {

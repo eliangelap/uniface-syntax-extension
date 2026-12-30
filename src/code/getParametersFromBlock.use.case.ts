@@ -1,4 +1,4 @@
-import { variableRegex } from '../regExpConstants';
+import { variableTypes } from '../regExpConstants';
 import { CodeAnalyzer } from '../util/codeAnalyzer.use.case';
 import { BlockCode } from './getBlockAroundPosition.use.case';
 import { DeclaredVariable } from './getVariablesFromBlock.use.case';
@@ -11,12 +11,16 @@ export interface DeclaredParameter extends DeclaredVariable {
     direction: ParameterDirection;
 }
 
+const parameterRegex = new RegExp(
+    String.raw`^(?:(${variableTypes.join('|')})\s+)?(\w+|\$[a-z]\w{0,31}\$)\s*:\s*(in|out|inout)\b`,
+    'i'
+);
+
 export class GetParametersFromBlock {
     constructor(private readonly scanLines: ProcLinesScanner = scanProcLines) {}
 
     public execute = (block: BlockCode): DeclaredParameter[] => {
         const parameters: DeclaredParameter[] = [];
-        const parameterRegex = new RegExp(String.raw`^${variableRegex}\s*:\s*(in|out|inout)\b`, 'i');
         let inParametersBlock = false;
 
         const scannedLines = this.scanLines(block.lines);
@@ -46,13 +50,18 @@ export class GetParametersFromBlock {
                 continue;
             }
 
+            const [, dataType = '', name, direction] = parameterMatch;
+            if (!dataType && !name.startsWith('$')) {
+                continue;
+            }
+
             parameters.push(
                 withTypeAnnotation(
                     {
-                        dataType: parameterMatch[1],
-                        name: parameterMatch[2],
+                        dataType,
+                        name,
                         line: block.startLine + i,
-                        direction: parameterMatch[3].toLowerCase() as ParameterDirection,
+                        direction: direction.toLowerCase() as ParameterDirection,
                     },
                     getTypeAnnotation(scannedLines[i].comment)
                 )
