@@ -1,0 +1,52 @@
+name: Create issue branch
+
+on:
+    issues:
+        types: [labeled]
+    pull_request:
+        branches: [develop, main]
+        paths:
+            - '.github/scripts/create-issue-branch.cjs'
+            - '.github/scripts/create-issue-branch.test.cjs'
+            - '.github/workflows/create-issue-branch.yml'
+
+permissions:
+    contents: read
+
+jobs:
+    test:
+        if: github.event_name == 'pull_request'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v5
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: 24.22.1
+            - run: node --test .github/scripts/create-issue-branch.test.cjs
+
+    create:
+        if: github.event_name == 'issues' && github.event.label.name == 'create-branch'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            contents: write
+            issues: write
+            pull-requests: read
+        concurrency:
+            group: issue-branch-${{ github.event.issue.number }}
+            cancel-in-progress: false
+        steps:
+            - uses: actions/checkout@v5
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: 24.22.1
+            - run: node --test .github/scripts/create-issue-branch.test.cjs
+            - name: Create and link the branch
+              env:
+                  GITHUB_TOKEN: ${{ github.token }}
+              run: node .github/scripts/create-issue-branch.cjs
