@@ -71,7 +71,9 @@ export class CompletionItemProvider implements vscode.CompletionItemProvider {
             ...this.getStatementCompletions(),
             ...new VariablesToCompletionItems().execute(
                 [...suggestedParameters, ...variables],
-                dollarPrefixedTokenRange ?? undefined
+                dollarPrefixedTokenRange
+                    ? this.getComponentTokenRange(line, dollarPrefixedTokenRange)
+                    : undefined
             ),
             ...this.getSnippetCompletions()
         );
@@ -128,6 +130,19 @@ export class CompletionItemProvider implements vscode.CompletionItemProvider {
         }
 
         return new vscode.Range(position.line, match.index, position.line, position.character);
+    }
+
+    private getComponentTokenRange(line: string, prefix: vscode.Range): vscode.Range {
+        const { start, end } = prefix;
+        if (end.character === start.character + 1) {
+            const closedToken = /\$\w+\$$/.exec(line.slice(0, end.character));
+            if (closedToken) {
+                return new vscode.Range(start.line, closedToken.index, end.line, end.character);
+            }
+        }
+
+        const suffix = /^\w*\$?/.exec(line.slice(end.character))?.[0] ?? '';
+        return new vscode.Range(start.line, start.character, end.line, end.character + suffix.length);
     }
 
     private getStatementCompletions(): vscode.CompletionItem[] {

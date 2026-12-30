@@ -3,6 +3,25 @@ import * as vscode from 'vscode';
 import { CompletionItemProvider } from '../completionProvider';
 
 suite('CompletionItemProvider', () => {
+    for (const token of ['$tex|$', '$te|xto$', '$textoResumo$|', '$te|xto']) {
+        test(`replaces the entire component token at ${token}`, async () => {
+            const marked = `result = ${token} ; keep`;
+            const line = marked.replace('|', '');
+            const document = await vscode.workspace.openTextDocument({
+                language: 'uniface',
+                content: ['entry sample', 'params', '$textoResumo$ : out', 'endparams', line, 'end'].join('\n'),
+            });
+            const position = new vscode.Position(4, marked.indexOf('|'));
+            const items = new CompletionItemProvider().provideCompletionItems(document, position);
+            const component = items.find((item) => item.insertText === '$textoResumo$');
+
+            assert.ok(component?.range instanceof vscode.Range);
+            const { start, end } = component.range;
+            const result = line.slice(0, start.character) + component.insertText + line.slice(end.character);
+            assert.strictEqual(result, 'result = $textoResumo$ ; keep');
+        });
+    }
+
     test('keeps component suggestions distinct from locals and global prefixes', async () => {
         const document = await vscode.workspace.openTextDocument({
             language: 'uniface',
