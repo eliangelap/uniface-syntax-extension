@@ -8,6 +8,74 @@ const cancellationToken = {
 } as vscode.CancellationToken;
 
 suite('UnifaceFormatterProvider', () => {
+    const formattingCases = [
+        { insertSpaces: true, tabSize: 4, indent: '    ', eol: '\n' },
+        { insertSpaces: true, tabSize: 2, indent: '  ', eol: '\r\n' },
+        { insertSpaces: false, tabSize: 4, indent: '\t', eol: '\n' },
+        { insertSpaces: false, tabSize: 2, indent: '\t', eol: '\r\n' },
+    ];
+
+    for (const { insertSpaces, tabSize, indent, eol } of formattingCases) {
+        for (const content of [
+            ['#define TEXT"'],
+            ['function sample"'],
+            ['  end %\\', '  suffix"'],
+            ['\t#define X"'],
+        ]) {
+            test(`preserves continued string ${JSON.stringify(content)} with ${JSON.stringify(indent)} and ${JSON.stringify(eol)}`, async () => {
+                const options = { insertSpaces, tabSize };
+                const expected = [
+                    'entry sample',
+                    `${indent}putmess "prefix%\\`,
+                    ...content,
+                    `${indent}return 0`,
+                    'end',
+                    '#define GLOBAL = 1',
+                ];
+                const formatted = await format(expected, eol, options);
+                assert.strictEqual(formatted, expected.join(eol));
+                assert.strictEqual(await format(formatted.split(eol), eol, options), formatted);
+            });
+        }
+    }
+
+    for (const routine of ['operation', 'entry', 'function', 'trigger']) {
+        for (const { insertSpaces, tabSize, indent, eol } of formattingCases) {
+            test(`indents #define in ${routine} with ${JSON.stringify(indent)} and ${JSON.stringify(eol)}`, async () => {
+                const options = { insertSpaces, tabSize };
+                const label = '#define   LABEL  =  "a  b" ; note  ';
+                const expected = [
+                    '#define GLOBAL = 1',
+                    `${routine} calcularTotal`,
+                    `${indent}variables`,
+                    `${indent.repeat(2)}numeric vTotal`,
+                    `${indent}endvariables`,
+                    '',
+                    `${indent}#define VALOR_PADRAO = 10`,
+                    `${indent}${label}`,
+                    '',
+                    `${indent}vTotal = <VALOR_PADRAO>`,
+                    `${indent}if (vTotal > 0)`,
+                    `${indent.repeat(2)}#define LOCAL = 2`,
+                    `${indent.repeat(2)}vTotal = <LOCAL>`,
+                    `${indent}endif`,
+                    `${indent}#include MY_INCLUDE`,
+                    `${indent}return 0`,
+                    'end',
+                    '#define OUTSIDE = 3',
+                ];
+                const input = expected.map((line) =>
+                    line.includes(label) || line.includes('#define GLOBAL')
+                        ? '            ' + line
+                        : line.trimStart()
+                );
+                const formatted = await format(input, eol, options);
+                assert.strictEqual(formatted, expected.join(eol));
+                assert.strictEqual(await format(formatted.split(eol), eol, options), formatted);
+            });
+        }
+    }
+
     test('does not format documents with a missing block END', async () => {
         const document = await vscode.workspace.openTextDocument({
             content: 'entry incomplete\n    value = 1',
@@ -16,7 +84,7 @@ suite('UnifaceFormatterProvider', () => {
 
         const edits = await formatterProvider().provideDocumentFormattingEdits(
             document,
-            { insertSpaces: true, tabSize: 4 },
+            { insertSpaces: false, tabSize: 4 },
             cancellationToken
         );
 
@@ -31,7 +99,7 @@ suite('UnifaceFormatterProvider', () => {
 
         const edits = await formatterProvider().provideDocumentFormattingEdits(
             document,
-            { insertSpaces: true, tabSize: 4 },
+            { insertSpaces: false, tabSize: 4 },
             cancellationToken
         );
 
@@ -55,7 +123,7 @@ suite('UnifaceFormatterProvider', () => {
 
         const edits = await formatterProvider().provideDocumentFormattingEdits(
             document,
-            { insertSpaces: true, tabSize: 4 },
+            { insertSpaces: false, tabSize: 4 },
             cancellationToken
         );
 
@@ -88,7 +156,7 @@ suite('UnifaceFormatterProvider', () => {
 
         const edits = await formatterProvider().provideDocumentFormattingEdits(
             document,
-            { insertSpaces: true, tabSize: 4 },
+            { insertSpaces: false, tabSize: 4 },
             cancellationToken
         );
 
@@ -120,7 +188,7 @@ suite('UnifaceFormatterProvider', () => {
 
         const edits = await formatterProvider().provideDocumentFormattingEdits(
             document,
-            { insertSpaces: true, tabSize: 4 },
+            { insertSpaces: false, tabSize: 4 },
             cancellationToken
         );
 
@@ -151,7 +219,7 @@ suite('UnifaceFormatterProvider', () => {
 
         const edits = await formatterProvider().provideDocumentFormattingEdits(
             document,
-            { insertSpaces: true, tabSize: 4 },
+            { insertSpaces: false, tabSize: 4 },
             cancellationToken
         );
 
@@ -185,7 +253,7 @@ suite('UnifaceFormatterProvider', () => {
 
         const edits = await formatterProvider().provideDocumentFormattingEdits(
             document,
-            { insertSpaces: true, tabSize: 4 },
+            { insertSpaces: false, tabSize: 4 },
             cancellationToken
         );
 
@@ -227,7 +295,7 @@ suite('UnifaceFormatterProvider', () => {
 
         const edits = await formatterProvider().provideDocumentFormattingEdits(
             document,
-            { insertSpaces: true, tabSize: 4 },
+            { insertSpaces: false, tabSize: 4 },
             cancellationToken
         );
 
@@ -258,7 +326,7 @@ suite('UnifaceFormatterProvider', () => {
 
         const edits = await formatterProvider().provideDocumentFormattingEdits(
             document,
-            { insertSpaces: true, tabSize: 4 },
+            { insertSpaces: false, tabSize: 4 },
             cancellationToken
         );
 
@@ -283,7 +351,7 @@ suite('UnifaceFormatterProvider', () => {
 
         const edits = await formatterProvider().provideDocumentFormattingEdits(
             document,
-            { insertSpaces: true, tabSize: 4 },
+            { insertSpaces: false, tabSize: 4 },
             cancellationToken
         );
 
@@ -376,7 +444,9 @@ suite('UnifaceFormatterProvider', () => {
 
                 assert.strictEqual(
                     formatted,
-                    ['entry valid', `\t${comment}`, '\t\tif (x)', '\tvalue = 2', 'end'].join('\n')
+                    ['entry valid', `\t${comment}`, '\t\tif (x)', '\tvalue = 2', 'end'].join(
+                        lineEnding
+                    )
                 );
             });
         }
@@ -415,7 +485,7 @@ suite('UnifaceFormatterProvider', () => {
 
         const edits = await formatterProvider().provideDocumentFormattingEdits(
             document,
-            { insertSpaces: true, tabSize: 4 },
+            { insertSpaces: false, tabSize: 4 },
             cancellationToken
         );
 
@@ -433,7 +503,7 @@ suite('UnifaceFormatterProvider', () => {
 
         const edits = await formatterProvider().provideDocumentFormattingEdits(
             document,
-            { insertSpaces: true, tabSize: 4 },
+            { insertSpaces: false, tabSize: 4 },
             cancellationToken
         );
 
@@ -444,7 +514,11 @@ suite('UnifaceFormatterProvider', () => {
     });
 });
 
-async function format(lines: string[], lineEnding = '\n'): Promise<string | undefined> {
+async function format(
+    lines: string[],
+    lineEnding = '\n',
+    options = { insertSpaces: false, tabSize: 4 }
+): Promise<string> {
     const document = await vscode.workspace.openTextDocument({
         content: lines.join(lineEnding),
         language: 'uniface',
@@ -452,9 +526,10 @@ async function format(lines: string[], lineEnding = '\n'): Promise<string | unde
 
     const edits = await formatterProvider().provideDocumentFormattingEdits(
         document,
-        { insertSpaces: true, tabSize: 4 },
+        options,
         cancellationToken
     );
 
-    return edits?.[0].newText;
+    assert.ok(edits && edits.length === 1);
+    return edits[0].newText;
 }
