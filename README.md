@@ -228,3 +228,12 @@ Run the automation tests without installing extension dependencies: `node --test
 ## License
 
 This project is distributed under the [LICENSE](LICENSE) in this repository.
+
+
+### Automated Marketplace releases
+
+Prepare a versioned release branch (`release/vX.Y.Z`) from `develop` with matching versions in `package.json` and `package-lock.json` and a changelog entry. Open a pull request into `main`. Ordinary pull requests and release-branch test builds do not publish to the Marketplace.
+
+When the release PR is merged, the deploy workflow validates the new version and merge commit, runs the tests in a virtual display, packages and scans the VSIX, and creates the GitHub Release. The Marketplace job verifies the checksum of that exact VSIX and publishes it using OIDC Trusted Publishing; it does not create a new version, change the extension ID, or require a personal access token.
+
+Configure the Marketplace publisher's Trusted Publishing policy for `eliangelap/uniface-syntax-extension`, workflow `deploy.yml` and environment `marketplace`. Restrict that environment to the `main` branch. Rerun a failed Marketplace job only after checking whether the version is already published; existing release assets are not overwritten. Automated secret scanning complements, but does not replace, review of public content for confidential information.

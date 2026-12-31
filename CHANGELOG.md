@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.2.0](https://github.com/eliangelap/uniface-syntax-extension/compare/v2.1.3...v2.2.0) (2026-12-31)
+
+### Features
+
+* **Rename Symbol (F2):** ✨ renomeia variáveis e parâmetros locais no bloco atual de operation, entry, function ou trigger, inclusive referências em interpolações. Preserva outros escopos, texto literal, formatação e nomes não locais; valida nomes ambíguos e conflitos ([#78](https://github.com/eliangelap/uniface-syntax-extension/issues/78), [#96](https://github.com/eliangelap/uniface-syntax-extension/pull/96)).
+
+### Maintenance
+
+* **CI/CD:** publica no Visual Studio Marketplace por Trusted Publishing (OIDC) após integrar uma branch de release na main, com testes, verificação do VSIX e checksum.
+
 ## [2.1.3](https://github.com/eliangelap/uniface-syntax-extension/compare/v2.1.2...v2.1.3) (2026-12-30)
 
 ### Bug Fixes
