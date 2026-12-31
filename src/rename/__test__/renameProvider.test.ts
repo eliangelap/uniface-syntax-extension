@@ -219,6 +219,7 @@ suite('Native local rename', () => {
                     '    vData',
                     'return vDa%\\ ; vData',
                     'ta',
+                    'message "%%vData %%(vData) %%(vData + 1) vData"',
                     'end',
                 ];
                 const doc = await open(content.join('\n'));
@@ -232,6 +233,8 @@ suite('Native local rename', () => {
                     [5, 20, 5],
                     [8, 0, 5],
                     [12, 0, 2],
+                    [13, 11, 5],
+                    [13, 20, 5],
                 ]) {
                     const prepared = await vscode.commands.executeCommand<{
                         range: vscode.Range;
@@ -266,6 +269,7 @@ suite('Native local rename', () => {
                         '    vRecord',
                         'return vRe%\\ ; vData',
                         'cord',
+                        'message "%%vRecord %%(vRecord) %%(vRecord + 1) vData"',
                         'end',
                     ].join(eol)
                 );

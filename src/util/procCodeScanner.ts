@@ -173,6 +173,8 @@ export function getCodeOutsideStringsAndComments(
     interpolationMode?: 'physical' | 'logical'
 ): CodeScanResult {
     let interpolationStart = -1;
+    let expressionDepth = 0;
+    const literalOnly = interpolationMode && /^\s*perform\b/i.test(line);
     let stringDelimiter = initialState.stringDelimiter;
     let isInsideInterpolation = initialState.isInsideInterpolation;
     let interpolationStringDelimiter = initialState.interpolationStringDelimiter;
@@ -239,6 +241,10 @@ export function getCodeOutsideStringsAndComments(
                     }
                     code += ' ';
                 }
+            } else if (expressionDepth && (character === '(' || character === ')')) {
+                expressionDepth += character === '(' ? 1 : -1;
+                isInsideInterpolation = expressionDepth > 0;
+                code += isInsideInterpolation ? character : ' ';
             } else if (character === '%' && line[index + 1] === '%' && line[index + 2] === '%') {
                 code += '   ';
                 index += 2;
@@ -270,9 +276,28 @@ export function getCodeOutsideStringsAndComments(
                 code += ' '.repeat(escapeLength);
                 index += escapeLength - 1;
             } else if (
-                character === '%' && line[index + 1] === '%' &&
-                (line[index + 2] === '$' || (interpolationMode && /[A-Za-z_]/.test(line[index + 2] ?? '')))
+                !literalOnly && line.startsWith('%%', index) &&
+                (line[index + 2] === '$' || (interpolationMode && /[A-Za-z_(]/.test(line[index + 2] ?? '')))
             ) {
+                if (interpolationMode && line[index + 2] === '(') {
+                    code += '   ';
+                    index += 2;
+                    expressionDepth = 1;
+                    isInsideInterpolation = true;
+                    interpolationStart = index - 2;
+                    continue;
+                }
+                if (interpolationMode === 'logical') {
+                    const rest = line.slice(index + 2);
+                    const identifier = /^[A-Za-z_]\w*(?:\.\w+)?/.exec(rest)?.[0];
+                    // A legacy expression can span operands up to its explicit terminator.
+                    const legacy = /^[^"'%]*%%%/.test(rest);
+                    if (identifier && !legacy) {
+                        code += '  ' + identifier;
+                        index += identifier.length + 1;
+                        continue;
+                    }
+                }
                 interpolationStart = index;
                 code += '  ';
                 index += 1;

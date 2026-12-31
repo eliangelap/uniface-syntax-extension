@@ -93,7 +93,7 @@ function collectOccurrences(
         const declaration = declarations.has(index);
         const tokens = declaration
             ? Array.from(logical.code.matchAll(/\b[A-Za-z_]\w*\b/g)).slice(1)
-            : referenceOffsets(logical.code, context, symbols);
+            : referenceOffsets(logical.code, context, symbols, logical.text);
         for (const token of tokens) {
             const name = token[0];
             if (names.has(name.toLowerCase()) && logical.code[token.index - 1] !== '$') {

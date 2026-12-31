@@ -47,7 +47,7 @@ suite('Logical ProcScript references', () => {
         const lines = ['message "%%vA + %\\', 'vB%%% / %%vC"'];
         assert.strictEqual(getLogicalProcCodeLines(lines)[0].code.trim(), 'message');
         const [logical] = getLogicalProcCodeLines(lines, { includeInterpolations: true });
-        assert.strictEqual(logical.code.trimEnd(), 'message    vA + vB');
+        assert.strictEqual(logical.code.trimEnd(), 'message    vA + vB        vC');
         assert.deepStrictEqual(getPhysicalPosition(logical, 16), { line: 1, start: 0 });
     });
 

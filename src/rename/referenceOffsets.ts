@@ -52,12 +52,15 @@ function excludeFieldArguments(code: string) {
 export function referenceOffsets(
     line: string,
     context: StatementContextAnalyzer,
-    symbols: DeclaredVariable[]
+    symbols: DeclaredVariable[],
+    text: string
 ) {
     if (/^\s*#/.test(line)) {
         return [];
     }
-    const roots = line.replace(/->\s*\w+/g, (member) => '#'.repeat(member.length));
+    const roots = line.replace(/->\s*\w+/g, (member, offset: number) =>
+        /["']/.test(text.slice(offset, offset + member.length)) ? member : '#'.repeat(member.length)
+    );
     const source = roots.includes('[')
         ? new ExtractionParameterValidator().validate(roots, symbols).code
         : roots;

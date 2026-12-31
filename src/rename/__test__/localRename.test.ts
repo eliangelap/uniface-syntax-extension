@@ -146,4 +146,21 @@ suite('Local rename', () => {
             [7, 16, 22]
         );
     });
+    test('renames substitutions from either end without touching literal text', () => {
+        const lines = [
+            ...header,
+            'message "%%vA vA %%(vA) %%(vA + (1)) vA"',
+            'return vStruct->"%%vA%%%"',
+            'return vStruct->vA',
+            'perform "sample %%vA%%%"',
+            'blockdata #',
+            '%%vA%%%',
+            '#',
+            'end',
+        ];
+        for (const [line, character] of [[2, 7], [4, 11], [4, 21], [5, 19]]) {
+            const result = resolve(lines, line, character);
+            assert.deepStrictEqual(result.occurrences.map(o => o.parts[0].line), [2, 4, 4, 4, 5]);
+        }
+    });
 });
