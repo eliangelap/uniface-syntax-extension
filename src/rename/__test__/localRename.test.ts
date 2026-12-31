@@ -1,4 +1,5 @@
 import * as assert from 'node:assert';
+import { getLogicalProcCodeLines } from '../../util/logicalProcCode';
 import { resolveLocalRename, validateLocalName } from '../localRename';
 
 suite('Local rename', () => {
@@ -249,8 +250,18 @@ suite('Local rename', () => {
         );
     });
 
-    test('finds locals on either side of simple system and global substitutions', () => {
-        for (const external of ['%%$componentname', '%%$$GLOBAL_SAMPLE', '%%$vA', '%%$$vA']) {
+    test('does not recognize a partial or out-of-range general variable', () => {
+        for (const invalid of ['$0', '$01', '$100', '$999', '$$1']) {
+            const [line] = getLogicalProcCodeLines(['message "%%' + invalid + '"'], {
+                includeInterpolations: true,
+            });
+            assert.strictEqual(line.code.trim(), 'message', invalid);
+        }
+    });
+
+    test('finds locals on either side of system, global and general substitutions', () => {
+        const general = Array.from({ length: 99 }, (_, index) => '%%$' + (index + 1));
+        for (const external of ['%%$componentname', '%%$$GLOBAL_SAMPLE', '%%$vA', '%%$$vA', ...general]) {
             for (const local of ['%%vA', '%%(vA)', '%%vA%%%']) {
                 for (const pair of [
                     [external, local],

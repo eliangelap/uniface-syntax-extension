@@ -220,6 +220,7 @@ suite('Native local rename', () => {
                     'return vDa%\\ ; vData',
                     'ta',
                     'message "%%vData %%(vData) %%(vData + 1) vData %%$componentname / %%vData %%$$GLOBAL_SAMPLE / %%(vData)"',
+                    'message "%%$1 / %%vData / %%$99 / %%(vData)"',
                     'end',
                 ];
                 const doc = await open(content.join('\n'));
@@ -235,6 +236,8 @@ suite('Native local rename', () => {
                     [12, 0, 2],
                     [13, 11, 5],
                     [13, 20, 5],
+                    [14, content[14].indexOf('vData'), 5],
+                    [14, content[14].lastIndexOf('vData'), 5],
                 ]) {
                     const prepared = await vscode.commands.executeCommand<{
                         range: vscode.Range;
@@ -270,6 +273,7 @@ suite('Native local rename', () => {
                         'return vRe%\\ ; vData',
                         'cord',
                         'message "%%vRecord %%(vRecord) %%(vRecord + 1) vData %%$componentname / %%vRecord %%$$GLOBAL_SAMPLE / %%(vRecord)"',
+                        'message "%%$1 / %%vRecord / %%$99 / %%(vRecord)"',
                         'end',
                     ].join(eol)
                 );

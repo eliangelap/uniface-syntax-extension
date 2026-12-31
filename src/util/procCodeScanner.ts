@@ -289,7 +289,8 @@ export function getCodeOutsideStringsAndComments(
                 }
                 if (interpolationMode === 'logical') {
                     const rest = line.slice(index + 2);
-                    const identifier = /^\${0,2}[A-Za-z_]\w*(?:\.\w+)?/.exec(rest)?.[0];
+                    const identifier =
+                        /^(?:\$[1-9]\d?\b|\${0,2}[A-Za-z_]\w*(?:\.\w+)?)/.exec(rest)?.[0];
                     // A legacy expression can span operands up to its explicit terminator.
                     const legacy = /^[^"'%]*%%%/.test(rest);
                     // Calls with arguments still need the expression scanner for nested strings.
