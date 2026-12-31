@@ -1,0 +1,149 @@
+import * as assert from 'node:assert';
+import { resolveLocalRename, validateLocalName } from '../localRename';
+
+suite('Local rename', () => {
+    const resolve = (lines: string[], line = 2, character = 7) =>
+        resolveLocalRename(
+            { lines, startLine: 0, text: lines.join('\n') },
+            { line, character },
+            () => false
+        );
+    const header = ['entry vA', 'variables', 'string vA, vAB, avA', 'endvariables'];
+
+    test('distinguishes roots, indices and arguments from unrelated names', () => {
+        const lines = [
+            ...header,
+            'call vA(vA, vAB, avA)',
+            'vA->vA[vA] = other->vA',
+            'vA:',
+            'goto vA',
+            'message <vA>, vA.ent, ent.vA, $vA, vA()',
+            '#define vA 1',
+            '; vA %\\',
+            'vA = vA',
+            'blockdata #',
+            'message "%%vA%%%"',
+            '#',
+            'if (vA > 0)',
+            'while (vA)',
+            'return vA',
+            'endwhile',
+            'endif',
+            'end',
+        ];
+        const result = resolve(lines);
+        assert.deepStrictEqual(
+            result.occurrences.map(({ parts }) => parts),
+            [
+                [{ line: 2, start: 7, end: 9 }],
+                [{ line: 4, start: 8, end: 10 }],
+                [{ line: 5, start: 0, end: 2 }],
+                [{ line: 5, start: 7, end: 9 }],
+                [{ line: 15, start: 4, end: 6 }],
+                [{ line: 16, start: 7, end: 9 }],
+                [{ line: 17, start: 7, end: 9 }],
+            ]
+        );
+        for (const [line, column] of [
+            [0, 6],
+            [4, 5],
+            [5, 4],
+            [6, 0],
+            [7, 5],
+            [10, 2],
+            [11, 0],
+            [13, 0],
+        ]) {
+            assert.throws(() => resolve(lines, line, column));
+        }
+    });
+
+    test('rejects invalid, reserved and conflicting names but accepts case changes', () => {
+        const result = resolve([...header, 'params', 'string pNome : in', 'endparams', 'end']);
+        for (const name of [
+            '',
+            ' ',
+            '1x',
+            'a b',
+            'a-b',
+            '$x',
+            'if',
+            'FUNCTION',
+            'string',
+            'vab',
+            'PNOME',
+        ]) {
+            assert.throws(() => validateLocalName(result, name), /invalid|reserved|declared/i);
+        }
+        validateLocalName(result, 'VA');
+    });
+
+    test('refuses missing ends, unknown symbols and duplicate declarations', () => {
+        for (const lines of [
+            header,
+            [...header.slice(0, 3), 'end'],
+            [...header, 'params', 'numeric VA : out', 'endparams', 'end'],
+            [...header.slice(0, 2), 'string vA, Va', 'endvariables', 'end'],
+        ]) {
+            assert.throws(() => resolve(lines));
+        }
+        assert.throws(() => resolve([...header, 'unknown = 1', 'end'], 4, 1));
+    });
+
+    test('protects extraction formats, field modifiers and malformed interpolations', () => {
+        const lines = [
+            'entry example',
+            'variables',
+            'numeric D, init, vA',
+            'date vDate',
+            'endvariables',
+            'message vDate[D], $date[D], D, field.ent/init',
+            'message "%%itemCount for vA %\\',
+            ' %%itemCode%%%"',
+            'activate vA.vA(vA)',
+            'end',
+        ];
+        assert.strictEqual(resolve(lines, 2, 8).occurrences.length, 2);
+        assert.strictEqual(resolve(lines, 2, 11).occurrences.length, 1);
+        assert.deepStrictEqual(
+            resolve(lines, 2, 17).occurrences.map((o) => o.parts[0].line),
+            [2, 8, 8]
+        );
+    });
+
+    test('refuses a module boundary split by continuation', () => {
+        assert.throws(() => resolve([...header, 'ent%\\', 'ry other', 'message vA', 'end']));
+    });
+
+    test('excludes native field arguments and inline goto targets', () => {
+        const result = resolve([...header, 'getlistitems/id vA, vA, vA', 'if (vA) goto vA', 'end']);
+        assert.deepStrictEqual(
+            result.occurrences.map((o) => o.parts[0].start),
+            [7, 16, 4]
+        );
+    });
+
+    test('rejects components, duplicate sections and interrupted declarations', () => {
+        const components = ['function sample', 'params', 'string $vA$ : out', 'endparams', 'end'];
+        assert.throws(() => resolve(components, 2, 8), /uniquely declared/);
+        assert.throws(() => resolve([...header, 'variables', 'endvariables', 'end']), /Ambiguous/);
+        assert.throws(() => resolve([...header.slice(0, 3), 'endparams', 'end']), /Mismatched/);
+    });
+
+    test('does not rename literal arguments, escaped delimiters or struct members', () => {
+        const lines = [...header, 'message "%%" %%$item("vA", vA)%%% / %%vA->vA%%%"', 'end'];
+        const result = resolve(lines);
+        assert.deepStrictEqual(
+            result.occurrences.map((o) => o.parts[0].start),
+            [7, 27, 38]
+        );
+    });
+
+    test('keeps the local receiver of an activation with spaced modifiers', () => {
+        const result = resolve([...header, 'activate /async vA.op(vA)', 'end']);
+        assert.deepStrictEqual(
+            result.occurrences.map((o) => o.parts[0].start),
+            [7, 16, 22]
+        );
+    });
+});

@@ -6,6 +6,7 @@ module.exports = {
         'out/code/__test__/getStatementList.test.js',
         'out/code/__test__/getUnifaceProcFunctionList.test.js',
         'out/code/__test__/getVariablesFromBlock.test.js',
+        'out/rename/__test__/localRename.test.js',
         'out/snippets/__test__/getSnippetDefinitions.test.js',
         'out/structTypes/__test__/operandTypeResolver.test.js',
         'out/structTypes/__test__/structMemberPathResolver.test.js',
