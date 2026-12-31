@@ -7,7 +7,7 @@ on:
         types: [closed]
 
 permissions:
-    contents: write
+    contents: read
 
 jobs:
     build-test-vsix:
@@ -73,13 +73,24 @@ jobs:
                   if-no-files-found: error
 
     build-production-vsix:
-        if: github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/v')
+        if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository && github.ref == 'refs/heads/main' && startsWith(github.event.pull_request.head.ref, 'release/v')
         runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        concurrency:
+            group: production-release
+            cancel-in-progress: false
+        outputs:
+            tag: ${{ steps.release.outputs.tag }}
+            file: ${{ steps.get_vsix.outputs.file_name }}
+            sha256: ${{ steps.audit.outputs.sha256 }}
         steps:
             - name: Checkout code
               uses: actions/checkout@v5
               with:
                   ref: ${{ github.event.pull_request.merge_commit_sha }}
+                  fetch-depth: 0
+                  persist-credentials: false
 
             - name: Set up Node.js
               uses: actions/setup-node@v5
@@ -106,6 +117,13 @@ jobs:
             - name: Install dependencies
               run: npm ci
 
+            - name: Require a new version on main
+              run: |
+                  set -euo pipefail
+                  test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+                  git show HEAD^1:package.json > "$RUNNER_TEMP/previous-package.json"
+                  node -e 'const semver = require("semver"); const previous = require(process.argv[1]).version; const current = require("./package.json").version; if (!semver.valid(previous) || !semver.valid(current) || !semver.gt(current, previous)) process.exit(1)' "$RUNNER_TEMP/previous-package.json"
+
             - name: Install virtual display server
               run: sudo apt-get update && sudo apt-get install --yes xvfb
 
@@ -128,15 +146,86 @@ jobs:
                   fi
                   echo "file_name=${VSIX_FILES[0]}" >> "$GITHUB_OUTPUT"
 
+            - name: Audit production VSIX and compute checksum
+              id: audit
+              env:
+                  VSIX_FILE: ${{ steps.get_vsix.outputs.file_name }}
+                  RELEASE_TAG: ${{ steps.release.outputs.tag }}
+              run: |
+                  set -euo pipefail
+                  scan_dir="$(mktemp -d)"
+                  trap 'rm -rf "$scan_dir"' EXIT
+                  unzip -q "$VSIX_FILE" -d "$scan_dir/package"
+                  node -e 'const pkg = require(process.argv[1]); if (pkg.publisher !== "eliangela" || pkg.name !== "uniface-sintax-extension" || "v" + pkg.version !== process.env.RELEASE_TAG) process.exit(1)' "$scan_dir/package/extension/package.json"
+                  curl --fail --silent --show-error --location --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$scan_dir/gitleaks.tar.gz"
+                  printf '%s  %s\n' '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' "$scan_dir/gitleaks.tar.gz" | sha256sum --check --status
+                  tar -xzf "$scan_dir/gitleaks.tar.gz" -C "$scan_dir" gitleaks
+                  if ! "$scan_dir/gitleaks" dir --redact=100 --no-banner "$scan_dir/package" > "$scan_dir/audit.log" 2>&1; then
+                    echo "::error::VSIX security scan failed; publication stopped."
+                    exit 1
+                  fi
+                  echo "sha256=$(sha256sum "$VSIX_FILE" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
             - name: Publish production VSIX to GitHub Release
               env:
                   GH_TOKEN: ${{ github.token }}
                   TAG_NAME: ${{ steps.release.outputs.tag }}
                   RELEASE_NAME: ${{ steps.release.outputs.name }}
                   VSIX_FILE: ${{ steps.get_vsix.outputs.file_name }}
+                  EXPECTED_SHA256: ${{ steps.audit.outputs.sha256 }}
               run: |
+                  set -euo pipefail
                   if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-                    gh release upload "$TAG_NAME" "$VSIX_FILE" --clobber
+                    # Never replace a published release.
+                    existing="$(mktemp -d)"
+                    gh release download "$TAG_NAME" --pattern "$VSIX_FILE" --dir "$existing"
+                    printf '%s  %s\n' "$EXPECTED_SHA256" "$existing/$VSIX_FILE" | sha256sum --check
+                    test "$(git rev-list -n 1 "$TAG_NAME")" = "$GITHUB_SHA"
                   else
                     gh release create "$TAG_NAME" "$VSIX_FILE" --target "$GITHUB_SHA" --title "$RELEASE_NAME" --generate-notes
                   fi
+
+    publish-marketplace:
+        needs: build-production-vsix
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        environment: marketplace
+        permissions:
+            contents: read
+            id-token: write
+        concurrency:
+            group: marketplace-release
+            cancel-in-progress: false
+        steps:
+            - name: Checkout verified merge
+              uses: actions/checkout@v5
+              with:
+                  ref: ${{ github.event.pull_request.merge_commit_sha }}
+                  persist-credentials: false
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v5
+              with:
+                  node-version: 24.22.1
+                  cache: 'npm'
+
+            - name: Install locked VSCE dependency
+              run: npm ci --ignore-scripts
+
+            - name: Download and verify exact release artifact
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TAG_NAME: ${{ needs.build-production-vsix.outputs.tag }}
+                  VSIX_FILE: ${{ needs.build-production-vsix.outputs.file }}
+                  EXPECTED_SHA256: ${{ needs.build-production-vsix.outputs.sha256 }}
+              run: |
+                  set -euo pipefail
+                  test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+                  mkdir -p "$RUNNER_TEMP/marketplace"
+                  gh release download "$TAG_NAME" --pattern "$VSIX_FILE" --dir "$RUNNER_TEMP/marketplace"
+                  printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/marketplace/$VSIX_FILE" | sha256sum --check
+
+            - name: Publish to Visual Studio Marketplace using OIDC
+              env:
+                  VSIX_FILE: ${{ needs.build-production-vsix.outputs.file }}
+              run: ./node_modules/.bin/vsce publish --oidc --packagePath "$RUNNER_TEMP/marketplace/$VSIX_FILE"

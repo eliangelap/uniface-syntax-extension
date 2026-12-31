@@ -72,6 +72,14 @@ end
 - A dedicated **Uniface** activity-bar view that lists declared `trigger`, `operation`, `entry`, and `function` modules.
 - The module list refreshes as the document changes; select an item to jump to its declaration.
 
+### Rename Symbol
+
+In a `.uniface` or `.proc` file, place the cursor on a local variable or parameter and press **F2** or right-click and choose **Rename Symbol**. You can start from its declaration, a reference, or an interpolation in a single- or double-quoted string. Enter the new name and press **Enter** to apply it. VS Code handles preview when available, cancellation, and undo.
+
+For example, renaming `vNome` to `vNomePessoa` also changes `message "Hello %%VNOME%%%"` to `message "Hello %%vNomePessoa%%%"`. Literal text, comments, and struct members stay unchanged.
+
+Rename matches names case-insensitively within the current `operation`, `entry`, `function`, or `trigger`. It requires a complete block and a unique local declaration in `variables` or `params`. The new name must be a valid identifier and cannot be reserved or conflict with another local variable or parameter. Case-only changes are allowed.
+
 ### Authoring assistance
 
 - **Uniface: Create new Entry** prompts for a valid name and inserts a documented, editable entry template with parameters, variables, error handling, and a return.
@@ -220,3 +228,12 @@ Run the automation tests without installing extension dependencies: `node --test
 ## License
 
 This project is distributed under the [LICENSE](LICENSE) in this repository.
+
+
+### Automated Marketplace releases
+
+Prepare a versioned release branch (`release/vX.Y.Z`) from `develop` with matching versions in `package.json` and `package-lock.json` and a changelog entry. Open a pull request into `main`. Ordinary pull requests and release-branch test builds do not publish to the Marketplace.
+
+When the release PR is merged, the deploy workflow validates the new version and merge commit, runs the tests in a virtual display, packages and scans the VSIX, and creates the GitHub Release. The Marketplace job verifies the checksum of that exact VSIX and publishes it using OIDC Trusted Publishing; it does not create a new version, change the extension ID, or require a personal access token.
+
+Configure the Marketplace publisher's Trusted Publishing policy for `eliangelap/uniface-syntax-extension`, workflow `deploy.yml` and environment `marketplace`. Restrict that environment to the `main` branch. Rerun a failed Marketplace job only after checking whether the version is already published; existing release assets are not overwritten. Automated secret scanning complements, but does not replace, review of public content for confidential information.

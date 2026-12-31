@@ -115,19 +115,22 @@ export const scanProcLines: ProcLinesScanner = (lines) =>
         isContinuedComment,
     }));
 
-export function getCodeOutsideStringsAndCommentsLines(lines: readonly string[]): string[] {
-    return scanProcLines(lines).map((line) => line.code);
+export function getCodeOutsideStringsAndCommentsLines(
+    lines: readonly string[],
+    includeInterpolations = false
+): string[] {
+    return scanLines(lines, includeInterpolations).map((line) => line.code);
 }
 
 export function getCommentOutsideStringsLines(lines: readonly string[]): (string | null)[] {
     return scanProcLines(lines).map((line) => line.comment);
 }
 
-function scanLines(lines: readonly string[]): CodeScanResult[] {
+function scanLines(lines: readonly string[], includeInterpolations = false): CodeScanResult[] {
     let state = createCodeScannerState();
 
     return lines.map((line) => {
-        const result = getCodeOutsideStringsAndComments(line, state);
+        const result = getCodeOutsideStringsAndComments(line, state, includeInterpolations ? 'logical' : undefined);
         state = getNextCodeScannerState(line, result);
         return result;
     });
@@ -166,8 +169,12 @@ export function getUnifaceStringEscapeLength(
 
 export function getCodeOutsideStringsAndComments(
     line: string,
-    initialState: CodeScannerState = createCodeScannerState()
+    initialState: CodeScannerState = createCodeScannerState(),
+    interpolationMode?: 'physical' | 'logical'
 ): CodeScanResult {
+    let interpolationStart = -1;
+    let expressionDepth = 0;
+    const literalOnly = interpolationMode && /^\s*perform\b/i.test(line);
     let stringDelimiter = initialState.stringDelimiter;
     let isInsideInterpolation = initialState.isInsideInterpolation;
     let interpolationStringDelimiter = initialState.interpolationStringDelimiter;
@@ -234,10 +241,18 @@ export function getCodeOutsideStringsAndComments(
                     }
                     code += ' ';
                 }
+            } else if (expressionDepth && (character === '(' || character === ')')) {
+                expressionDepth += character === '(' ? 1 : -1;
+                isInsideInterpolation = expressionDepth > 0;
+                code += isInsideInterpolation ? character : ' ';
             } else if (character === '%' && line[index + 1] === '%' && line[index + 2] === '%') {
                 code += '   ';
                 index += 2;
                 isInsideInterpolation = false;
+            } else if (interpolationMode && line.startsWith('%%', index)) {
+                code = code.slice(0, Math.max(0, interpolationStart)).padEnd(index + 2);
+                interpolationStart = index;
+                index++;
             } else if (character === '"' || character === "'") {
                 interpolationStringDelimiter = character;
                 code += ' ';
@@ -260,7 +275,32 @@ export function getCodeOutsideStringsAndComments(
             } else if (escapeLength) {
                 code += ' '.repeat(escapeLength);
                 index += escapeLength - 1;
-            } else if (character === '%' && line[index + 1] === '%' && line[index + 2] === '$') {
+            } else if (
+                !literalOnly && line.startsWith('%%', index) &&
+                (line[index + 2] === '$' || (interpolationMode && /[A-Za-z_(]/.test(line[index + 2] ?? '')))
+            ) {
+                if (interpolationMode && line[index + 2] === '(') {
+                    code += '   ';
+                    index += 2;
+                    expressionDepth = 1;
+                    isInsideInterpolation = true;
+                    interpolationStart = index - 2;
+                    continue;
+                }
+                if (interpolationMode === 'logical') {
+                    const rest = line.slice(index + 2);
+                    const identifier =
+                        /^(?:\$[1-9]\d?\b|\${0,2}[A-Za-z_]\w*(?:\.\w+)?)/.exec(rest)?.[0];
+                    // A legacy expression can span operands up to its explicit terminator.
+                    const legacy = /^[^"'%]*%%%/.test(rest);
+                    // Calls with arguments still need the expression scanner for nested strings.
+                    if (identifier && !legacy && rest[identifier.length] !== '(') {
+                        code += '  ' + identifier;
+                        index += identifier.length + 1;
+                        continue;
+                    }
+                }
+                interpolationStart = index;
                 code += '  ';
                 index += 1;
                 isInsideInterpolation = true;
@@ -293,6 +333,10 @@ export function getCodeOutsideStringsAndComments(
 
             code += character;
         }
+    }
+
+    if (interpolationMode === 'logical' && isInsideInterpolation && interpolationStart >= 0) {
+        code = code.slice(0, interpolationStart).padEnd(code.length);
     }
 
     return {

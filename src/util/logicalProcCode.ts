@@ -23,7 +23,10 @@ export interface IProcPosition {
     start: number;
 }
 
-export function getLogicalProcCodeLines(lines: readonly string[]): ILogicalProcLine[] {
+export function getLogicalProcCodeLines(
+    lines: readonly string[],
+    options?: { includeInterpolations: boolean }
+): ILogicalProcLine[] {
     const groups: Array<{ text: string; spans: ISourceSpan[] }> = [];
     let parts: string[] = [];
     let length = 0;
@@ -31,7 +34,9 @@ export function getLogicalProcCodeLines(lines: readonly string[]): ILogicalProcL
     let state = createCodeScannerState();
 
     for (const [line, raw] of lines.entries()) {
-        const scan = getCodeOutsideStringsAndComments(raw, state);
+        const scan = getCodeOutsideStringsAndComments(
+            raw, state, options?.includeInterpolations ? 'physical' : undefined
+        );
         state = getNextCodeScannerState(raw, scan);
         const marker = scan.isBlockdata ? undefined : getLineContinuationMarkerIndex(raw, scan);
         const part = raw.slice(0, marker ?? raw.replace(/\r$/, '').length);
@@ -47,7 +52,10 @@ export function getLogicalProcCodeLines(lines: readonly string[]): ILogicalProcL
         }
     }
 
-    const codeLines = getCodeOutsideStringsAndCommentsLines(groups.map((group) => group.text));
+    const codeLines = getCodeOutsideStringsAndCommentsLines(
+        groups.map((group) => group.text),
+        options?.includeInterpolations
+    );
     return groups.map((group, index) => ({ ...group, code: codeLines[index] }));
 }
 
