@@ -57,6 +57,58 @@ suite('GetParametersFromBlock', () => {
     });
     const buildBlock = (lines: string[]) => ({ text: lines.join('\n'), startLine: 0, lines });
 
+    test('keeps component parameters in declaration order with optional types and annotations', () => {
+        const block = buildBlock([
+            'params',
+            'numeric pEntrada : in',
+            '   $textoResumo$ : OuT ; result',
+            'numeric pLimite : in',
+            'string $rotulo$ : OUT',
+            '$item_2$:iN; input',
+            'Struct   $dados$  :  InOut ; @type TResumo',
+            'endparams',
+        ]);
+
+        assert.deepStrictEqual(new GetParametersFromBlock().execute({ ...block, startLine: 10 }), [
+            { dataType: 'numeric', name: 'pEntrada', line: 11, direction: 'in' },
+            { dataType: '', name: '$textoResumo$', line: 12, direction: 'out' },
+            { dataType: 'numeric', name: 'pLimite', line: 13, direction: 'in' },
+            { dataType: 'string', name: '$rotulo$', line: 14, direction: 'out' },
+            { dataType: '', name: '$item_2$', line: 15, direction: 'in' },
+            { dataType: 'Struct', name: '$dados$', line: 16, direction: 'inout', typeAnnotation: 'TResumo' },
+        ]);
+    });
+
+    test('counts up to 32 characters inside the component delimiters', () => {
+        const name = 'a'.repeat(32);
+        const block = buildBlock(['params', `$${name}$ : in`, `$${name}b$ : out`, 'endparams']);
+
+        assert.deepStrictEqual(new GetParametersFromBlock().execute(block), [
+            { dataType: '', name: `$${name}$`, line: 1, direction: 'in' },
+        ]);
+    });
+
+    test('rejects comments, untyped local names, globals and malformed component parameters', () => {
+        const block = buildBlock([
+            'params',
+            '; $ignored$ : in',
+            'local : out',
+            '$$global : in',
+            'string $$global$ : in',
+            '$missing : out',
+            'string missing$ : out',
+            '$bad-name$ : in',
+            '$1bad$ : in',
+            '$_bad$ : in',
+            '$$ : out',
+            '$item$ : input',
+            'endparams',
+            '$outside$ : in',
+        ]);
+
+        assert.deepStrictEqual(new GetParametersFromBlock().execute(block), []);
+    });
+
     test('reads the type annotation from the parameter line comment', () => {
         const block = buildBlock([
             'entry sampleEntry',

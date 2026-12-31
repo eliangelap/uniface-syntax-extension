@@ -22,6 +22,25 @@ class DiagnosticPublisherStub implements UndeclaredVariablesDiagnosticPublisherC
 }
 
 suite('UndeclaredVariableAnalyzer', () => {
+    test('does not declare a bare local through a component parameter', async () => {
+        const document = await vscode.workspace.openTextDocument({
+            language: 'uniface',
+            content: [
+                'entry sample',
+                'params',
+                '$textoResumo$ : out',
+                'endparams',
+                '$textoResumo$ = $$global',
+                'return textoResumo',
+                'end',
+            ].join('\n'),
+        });
+        const publisher = new DiagnosticPublisherStub();
+        new UndeclaredVariableAnalyzer(publisher).analyzeDocument(document);
+
+        assert.deepStrictEqual(publisher.usages?.map((usage) => usage.name), ['textoResumo']);
+    });
+
     test('considers parameters declared before publishing diagnostics', async () => {
         const block: BlockCode = {
             text: '',

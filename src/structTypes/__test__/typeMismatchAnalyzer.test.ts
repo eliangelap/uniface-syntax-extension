@@ -110,6 +110,23 @@ function describeIssues(publisher: DiagnosticPublisherStub): string[] {
 }
 
 suite('TypeMismatchAnalyzer', () => {
+    test('does not infer a component type from a local with the same base name', async () => {
+        const snapshot = await createSnapshot([
+            'entry sample',
+            'params',
+            '$textoResumo$ : out',
+            'endparams',
+            'variables',
+            'numeric textoResumo',
+            'endvariables',
+            '$textoResumo$ = "example"',
+            'textoResumo = 1',
+            'end',
+        ]);
+
+        assert.deepStrictEqual(analyze(snapshot).issues, []);
+    });
+
     test('reports assigning a string member to a numeric member of another struct type', async () => {
         const lines = [
             ...typeDefinitions,

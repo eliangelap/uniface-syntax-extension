@@ -43,6 +43,8 @@ class UnifaceFormatterProvider implements vscode.DocumentFormattingEditProvider 
 
 class UnifaceFormatter {
     private readonly lines: string[];
+    private readonly lineEnding: string;
+    private readonly indentUnit: string;
     private readonly formattedLines: string[] = [];
     private deepLevel = 0;
     private previousLineWasBlank = false;
@@ -51,17 +53,17 @@ class UnifaceFormatter {
     private readonly selectCaseBranchDepths: number[] = [];
     private blockdataDelimiter: string | null = null;
 
-    constructor(
-        text: string,
-        private readonly options: vscode.FormattingOptions
-    ) {
-        this.lines = text.split('\n');
+    constructor(text: string, options: vscode.FormattingOptions) {
+        this.lineEnding = text.includes('\r\n') ? '\r\n' : '\n';
+        this.lines = text.split(this.lineEnding);
+        this.indentUnit = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
     }
 
     public format(): string {
         let scannerState = createCodeScannerState();
 
         for (const line of this.lines) {
+            const startsInString = scannerState.stringDelimiter !== null;
             const scannerResult = getCodeOutsideStringsAndComments(line, scannerState);
             scannerState = getNextCodeScannerState(line, scannerResult);
 
@@ -74,10 +76,17 @@ class UnifaceFormatter {
                 continue;
             }
 
-            const trimmed = line.trim();
-
-            const isBlank = trimmed === '';
             const isContinuation = getLineContinuation(line, scannerResult) !== null;
+            if (startsInString && !scannerResult.isContinuedComment) {
+                // Leading whitespace belongs to the literal, even on its closing line.
+                this.formattedLines.push(line);
+                this.previousLineWasBlank = false;
+                this.updateContinuationState(isContinuation);
+                continue;
+            }
+
+            const trimmed = line.trim();
+            const isBlank = trimmed === '';
 
             if (this.handleBlankLine(isBlank)) {
                 continue;
@@ -87,7 +96,8 @@ class UnifaceFormatter {
                 this.updateContinuationState(isContinuation);
                 continue;
             }
-            if (this.handleDefineDirective(trimmed)) {
+            if (/^#define\b/i.test(trimmed)) {
+                this.addFormattedLine(line.trimStart());
                 continue;
             }
 
@@ -103,7 +113,7 @@ class UnifaceFormatter {
             }
         }
 
-        return this.formattedLines.join('\n');
+        return this.formattedLines.join(this.lineEnding);
     }
 
     private isSingleLineIf(trimmed: string): boolean {
@@ -171,16 +181,6 @@ class UnifaceFormatter {
         return true;
     }
 
-    private handleDefineDirective(trimmed: string): boolean {
-        if (!trimmed.startsWith('#define')) {
-            return false;
-        }
-
-        this.formattedLines.push(trimmed);
-        this.previousLineWasBlank = false;
-        return true;
-    }
-
     private adjustDepthForEnd(trimmed: string): void {
         if (/^endselectcase\b/i.test(trimmed)) {
             const branchDepth = this.selectCaseBranchDepths.pop();
@@ -229,13 +229,11 @@ class UnifaceFormatter {
         const decreaseKeywords = [/^else\b/i, /^elseif\b/i, /^catch\b/i];
 
         const inDecreaseKeyword = decreaseKeywords.some((keyword) => keyword.test(trimmed));
-        const tabCount = Math.max(inDecreaseKeyword ? this.deepLevel - 1 : this.deepLevel, 0);
+        const level = this.isInContinuation
+            ? this.continuationIndent + 1
+            : Math.max(inDecreaseKeyword ? this.deepLevel - 1 : this.deepLevel, 0);
 
-        const indent = this.isInContinuation
-            ? '\t'.repeat(this.continuationIndent) + '\t'
-            : '\t'.repeat(tabCount);
-
-        this.formattedLines.push(indent + trimmed);
+        this.formattedLines.push(this.indentUnit.repeat(level) + trimmed);
         this.previousLineWasBlank = false;
     }
 

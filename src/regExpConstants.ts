@@ -40,6 +40,7 @@ const startKeywords = [
     'trigger',
     'if',
     'operation',
+    String.raw`function(?=\s+\w)`,
     'for',
     'repeat',
     'while',
