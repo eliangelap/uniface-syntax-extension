@@ -2,9 +2,18 @@ name: Deploy VS Code Extension
 
 on:
     create:
-    pull_request:
+    push:
         branches: [main]
-        types: [closed]
+    workflow_dispatch:
+        inputs:
+            version:
+                description: Existing GitHub Release version to retry on main (for example, 2.2.0)
+                required: true
+                type: string
+            sha256:
+                description: SHA-256 of the audited VSIX from the original release build
+                required: true
+                type: string
 
 permissions:
     contents: read
@@ -73,7 +82,7 @@ jobs:
                   if-no-files-found: error
 
     build-production-vsix:
-        if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository && github.ref == 'refs/heads/main' && startsWith(github.event.pull_request.head.ref, 'release/v')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest
         permissions:
             contents: write
@@ -81,6 +90,7 @@ jobs:
             group: production-release
             cancel-in-progress: false
         outputs:
+            publish: ${{ steps.release.outputs.publish }}
             tag: ${{ steps.release.outputs.tag }}
             file: ${{ steps.get_vsix.outputs.file_name }}
             sha256: ${{ steps.audit.outputs.sha256 }}
@@ -88,7 +98,7 @@ jobs:
             - name: Checkout code
               uses: actions/checkout@v5
               with:
-                  ref: ${{ github.event.pull_request.merge_commit_sha }}
+                  ref: ${{ github.sha }}
                   fetch-depth: 0
                   persist-credentials: false
 
@@ -98,42 +108,45 @@ jobs:
                   node-version: 24.22.1
                   cache: 'npm'
 
-            - name: Validate release branch version
+            - name: Validate version and release merge
               id: release
               env:
-                  BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
-              run: |
-                  PACKAGE_VERSION=$(node -p "require('./package.json').version")
-                  BRANCH_VERSION="${BRANCH_NAME#release/v}"
-
-                  if [ "$BRANCH_VERSION" != "$PACKAGE_VERSION" ]; then
-                    echo "The branch $BRANCH_NAME must match package.json version $PACKAGE_VERSION."
-                    exit 1
-                  fi
-
-                  echo "tag=v$PACKAGE_VERSION" >> "$GITHUB_OUTPUT"
-                  echo "name=release/v$PACKAGE_VERSION" >> "$GITHUB_OUTPUT"
-
-            - name: Install dependencies
-              run: npm ci
-
-            - name: Require a new version on main
+                  BEFORE_SHA: ${{ github.event.before }}
+                  GH_TOKEN: ${{ github.token }}
               run: |
                   set -euo pipefail
                   test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-                  git show HEAD^1:package.json > "$RUNNER_TEMP/previous-package.json"
-                  node -e 'const semver = require("semver"); const previous = require(process.argv[1]).version; const current = require("./package.json").version; if (!semver.valid(previous) || !semver.valid(current) || !semver.gt(current, previous)) process.exit(1)' "$RUNNER_TEMP/previous-package.json"
+                  version="$(node -p "require('./package.json').version")"
+                  previous="$(git show "$BEFORE_SHA:package.json" | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')"
+                  if [ "$version" = "$previous" ]; then
+                    echo 'publish=false' >> "$GITHUB_OUTPUT"
+                    exit 0
+                  fi
+                  node -e 'const versions = process.argv.slice(1); if (!versions.every(v => /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(v))) process.exit(1); const [a,b] = versions.map(v => v.split(".").map(BigInt)); const n = a.findIndex((v,i) => v !== b[i]); if (n === -1 || a[n] <= b[n]) process.exit(1)' "$version" "$previous"
+                  gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls?per_page=100" \
+                      | jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" --arg head "release/v$version" 'any(.[]; .merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and .head.repo.full_name == $repo and .head.ref == $head)' > /dev/null
+                  echo 'publish=true' >> "$GITHUB_OUTPUT"
+                  echo "tag=v$version" >> "$GITHUB_OUTPUT"
+                  echo "name=release/v$version" >> "$GITHUB_OUTPUT"
+
+            - name: Install dependencies
+              if: steps.release.outputs.publish == 'true'
+              run: npm ci
 
             - name: Install virtual display server
+              if: steps.release.outputs.publish == 'true'
               run: sudo apt-get update && sudo apt-get install --yes xvfb
 
             - name: Run tests in virtual display
+              if: steps.release.outputs.publish == 'true'
               run: xvfb-run -a npm test
 
             - name: Package extension (.vsix)
+              if: steps.release.outputs.publish == 'true'
               run: npm run create:release
 
             - name: Find generated .vsix file
+              if: steps.release.outputs.publish == 'true'
               id: get_vsix
               run: |
                   set -euo pipefail
@@ -147,6 +160,7 @@ jobs:
                   echo "file_name=${VSIX_FILES[0]}" >> "$GITHUB_OUTPUT"
 
             - name: Audit production VSIX and compute checksum
+              if: steps.release.outputs.publish == 'true'
               id: audit
               env:
                   VSIX_FILE: ${{ steps.get_vsix.outputs.file_name }}
@@ -167,6 +181,7 @@ jobs:
                   echo "sha256=$(sha256sum "$VSIX_FILE" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
             - name: Publish production VSIX to GitHub Release
+              if: steps.release.outputs.publish == 'true'
               env:
                   GH_TOKEN: ${{ github.token }}
                   TAG_NAME: ${{ steps.release.outputs.tag }}
@@ -187,7 +202,7 @@ jobs:
 
     publish-marketplace:
         needs: build-production-vsix
-        if: github.ref == 'refs/heads/main'
+        if: always() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.build-production-vsix.result == 'success' && needs.build-production-vsix.outputs.publish == 'true') || (github.event_name == 'workflow_dispatch' && needs.build-production-vsix.result == 'skipped'))
         runs-on: ubuntu-latest
         environment: marketplace
         permissions:
@@ -200,7 +215,8 @@ jobs:
             - name: Checkout verified merge
               uses: actions/checkout@v5
               with:
-                  ref: ${{ github.event.pull_request.merge_commit_sha }}
+                  ref: ${{ github.sha }}
+                  fetch-depth: 0
                   persist-credentials: false
 
             - name: Set up Node.js
@@ -212,20 +228,55 @@ jobs:
             - name: Install locked VSCE dependency
               run: npm ci --ignore-scripts
 
-            - name: Download and verify exact release artifact
+            - name: Select verified release artifact
+              id: select
               env:
                   GH_TOKEN: ${{ github.token }}
-                  TAG_NAME: ${{ needs.build-production-vsix.outputs.tag }}
-                  VSIX_FILE: ${{ needs.build-production-vsix.outputs.file }}
-                  EXPECTED_SHA256: ${{ needs.build-production-vsix.outputs.sha256 }}
+                  REQUESTED_VERSION: ${{ inputs.version }}
+                  REQUESTED_SHA256: ${{ inputs.sha256 }}
+                  AUTOMATIC_TAG: ${{ needs.build-production-vsix.outputs.tag }}
+                  AUTOMATIC_FILE: ${{ needs.build-production-vsix.outputs.file }}
+                  AUTOMATIC_SHA: ${{ needs.build-production-vsix.outputs.sha256 }}
               run: |
                   set -euo pipefail
                   test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+                  version="$(node -p "require('./package.json').version")"
+                  if [ "$GITHUB_EVENT_NAME" = 'workflow_dispatch' ]; then
+                    test "$REQUESTED_VERSION" = "$version"
+                    tag="v$version"
+                    file="uniface-sintax-extension-$version.vsix"
+                    tagged_sha="$(git rev-list -n 1 "$tag")"
+                    git merge-base --is-ancestor "$tagged_sha" "$GITHUB_SHA"
+                    git show "$tagged_sha:package.json" | node -e 'const pkg = JSON.parse(require("fs").readFileSync(0, "utf8")); if (pkg.publisher !== "eliangela" || pkg.name !== "uniface-sintax-extension" || pkg.version !== process.argv[1]) process.exit(1)' "$version"
+                    digest="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" | jq -er --arg file "$file" --arg sha "$tagged_sha" 'select(.draft == false and .target_commitish == $sha) | [.assets[] | select(.name == $file)] | select(length == 1) | .[0].digest')"
+                    expected="${digest#sha256:}"
+                    [[ "$digest" == sha256:* && "$expected" =~ ^[0-9a-f]{64}$ ]]
+                    test "$expected" = "$REQUESTED_SHA256"
+                  else
+                    tag="$AUTOMATIC_TAG"
+                    file="$AUTOMATIC_FILE"
+                    expected="$AUTOMATIC_SHA"
+                    test "$tag" = "v$version"
+                    test "$file" = "uniface-sintax-extension-$version.vsix"
+                    [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+                  fi
+                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+                  echo "file=$file" >> "$GITHUB_OUTPUT"
+                  echo "sha256=$expected" >> "$GITHUB_OUTPUT"
+
+            - name: Download and verify exact release artifact
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TAG_NAME: ${{ steps.select.outputs.tag }}
+                  VSIX_FILE: ${{ steps.select.outputs.file }}
+                  EXPECTED_SHA256: ${{ steps.select.outputs.sha256 }}
+              run: |
+                  set -euo pipefail
                   mkdir -p "$RUNNER_TEMP/marketplace"
                   gh release download "$TAG_NAME" --pattern "$VSIX_FILE" --dir "$RUNNER_TEMP/marketplace"
                   printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/marketplace/$VSIX_FILE" | sha256sum --check
 
             - name: Publish to Visual Studio Marketplace using OIDC
               env:
-                  VSIX_FILE: ${{ needs.build-production-vsix.outputs.file }}
+                  VSIX_FILE: ${{ steps.select.outputs.file }}
               run: ./node_modules/.bin/vsce publish --oidc --packagePath "$RUNNER_TEMP/marketplace/$VSIX_FILE"
