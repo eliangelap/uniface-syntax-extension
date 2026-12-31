@@ -72,6 +72,14 @@ end
 - A dedicated **Uniface** activity-bar view that lists declared `trigger`, `operation`, `entry`, and `function` modules.
 - The module list refreshes as the document changes; select an item to jump to its declaration.
 
+### Rename Symbol
+
+In a `.uniface` or `.proc` file, place the cursor on a local variable or parameter and press **F2** or right-click and choose **Rename Symbol**. You can start from its declaration, a reference, or an interpolation in a single- or double-quoted string. Enter the new name and press **Enter** to apply it. VS Code handles preview when available, cancellation, and undo.
+
+For example, renaming `vNome` to `vNomePessoa` also changes `message "Hello %%VNOME%%%"` to `message "Hello %%vNomePessoa%%%"`. Literal text, comments, and struct members stay unchanged.
+
+Rename matches names case-insensitively within the current `operation`, `entry`, `function`, or `trigger`. It requires a complete block and a unique local declaration in `variables` or `params`. The new name must be a valid identifier and cannot be reserved or conflict with another local variable or parameter. Case-only changes are allowed.
+
 ### Authoring assistance
 
 - **Uniface: Create new Entry** prompts for a valid name and inserts a documented, editable entry template with parameters, variables, error handling, and a return.

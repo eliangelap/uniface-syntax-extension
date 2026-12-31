@@ -1,3 +1,4 @@
+import { LocalRenameProvider } from './rename/renameProvider';
 import { UnusedLabelsAnalyzer } from './unusedLabels/unusedLabelsAnalyzer';
 import * as vscode from 'vscode';
 import { CompletionItemProvider } from './completionProvider';
@@ -130,6 +131,7 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.languages.registerCompletionItemProvider('uniface', new CompletionItemProvider(), '>'),
         vscode.languages.registerDocumentFormattingEditProvider('uniface', formatterProvider()),
         vscode.languages.registerDefinitionProvider('uniface', new UnifaceDefinitionProvider()),
+        vscode.languages.registerRenameProvider('uniface', new LocalRenameProvider()),
         vscode.languages.registerHoverProvider('uniface', new StructTypeHoverProvider()),
         vscode.languages.registerCodeActionsProvider(
             'uniface',

@@ -41,3 +41,19 @@ suite('LogicalProcCode', () => {
         assert.strictEqual(logical[4].code, 'goto actual');
     });
 });
+
+suite('Logical ProcScript references', () => {
+    test('exposes complete expressions on request without changing the default mask', () => {
+        const lines = ['message "%%vA + %\\', 'vB%%% / %%vC"'];
+        assert.strictEqual(getLogicalProcCodeLines(lines)[0].code.trim(), 'message');
+        const [logical] = getLogicalProcCodeLines(lines, { includeInterpolations: true });
+        assert.strictEqual(logical.code.trimEnd(), 'message    vA + vB        vC');
+        assert.deepStrictEqual(getPhysicalPosition(logical, 16), { line: 1, start: 0 });
+    });
+
+    test('keeps both operands when a comment follows a continuation inside an interpolation', () => {
+        const lines = ['message "%%vA + %\\ ; note', 'vB%%%"'];
+        const [logical] = getLogicalProcCodeLines(lines, { includeInterpolations: true });
+        assert.strictEqual(logical.code.trimEnd(), 'message    vA + vB');
+    });
+});
