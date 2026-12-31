@@ -248,4 +248,26 @@ suite('Local rename', () => {
             )
         );
     });
+
+    test('finds locals on either side of simple system and global substitutions', () => {
+        for (const external of ['%%$componentname', '%%$$GLOBAL_SAMPLE', '%%$vA', '%%$$vA']) {
+            for (const local of ['%%vA', '%%(vA)', '%%vA%%%']) {
+                for (const pair of [
+                    [external, local],
+                    [local, external],
+                ]) {
+                    const message = 'message "' + pair.join(' / ') + '"';
+                    const start = message.indexOf(local) + local.indexOf('vA');
+                    const lines = [...header, message, 'end'];
+                    for (const result of [resolve(lines), resolve(lines, 4, start)]) {
+                        assert.deepStrictEqual(
+                            result.occurrences.map((o) => o.parts[0].start),
+                            [7, start],
+                            message
+                        );
+                    }
+                }
+            }
+        }
+    });
 });

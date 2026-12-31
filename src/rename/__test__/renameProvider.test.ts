@@ -219,7 +219,7 @@ suite('Native local rename', () => {
                     '    vData',
                     'return vDa%\\ ; vData',
                     'ta',
-                    'message "%%vData %%(vData) %%(vData + 1) vData"',
+                    'message "%%vData %%(vData) %%(vData + 1) vData %%$componentname / %%vData %%$$GLOBAL_SAMPLE / %%(vData)"',
                     'end',
                 ];
                 const doc = await open(content.join('\n'));
@@ -269,7 +269,7 @@ suite('Native local rename', () => {
                         '    vRecord',
                         'return vRe%\\ ; vData',
                         'cord',
-                        'message "%%vRecord %%(vRecord) %%(vRecord + 1) vData"',
+                        'message "%%vRecord %%(vRecord) %%(vRecord + 1) vData %%$componentname / %%vRecord %%$$GLOBAL_SAMPLE / %%(vRecord)"',
                         'end',
                     ].join(eol)
                 );
