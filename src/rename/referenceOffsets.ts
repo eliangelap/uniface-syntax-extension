@@ -48,6 +48,24 @@ function excludeFieldArguments(code: string) {
     return masked;
 }
 
+export const extractionFormat = /^[IFRYMDHNSTAWX]$/i;
+
+// Only a bare first operand can become a format. Struct subscripts stay expressions.
+function extractionOffsets(code: string, symbols: DeclaredVariable[]) {
+    const offsets = new Set<number>();
+    const pattern = /(\$?\w+(?:\s*\.\s*\w+)?|\))\s*\[\s*([A-Za-z_]\w*)(?=\s*[:,\]])/g;
+    for (const match of code.matchAll(pattern)) {
+        const receiver = match[1].toLowerCase();
+        const struct = symbols.some(
+            (s) => s.name.toLowerCase() === receiver && s.dataType.toLowerCase() === 'struct'
+        );
+        if (!struct) {
+            offsets.add(match.index + match[0].length - match[2].length);
+        }
+    }
+    return offsets;
+}
+
 export function referenceOffsets(
     line: string,
     context: StatementContextAnalyzer,
@@ -60,18 +78,8 @@ export function referenceOffsets(
     const roots = line.replace(/->\s*\w+/g, (member, offset: number) =>
         /["']/.test(text.slice(offset, offset + member.length)) ? member : '#'.repeat(member.length)
     );
-    // Uniface gives single-letter extraction formats precedence over local names.
-    // Struct collection subscripts are ordinary expressions.
-    const source = roots.replace(
-        /(\$?\w+(?:\s*\.\s*\w+)?|\))(\s*\[\s*)([IFRYMDHNSTAWX])(?=\s*[:,\]])/gi,
-        (match, receiver: string, prefix: string) => {
-            const struct = symbols.some(
-                s => s.name.toLowerCase() === receiver.toLowerCase() && s.dataType.toLowerCase() === 'struct'
-            );
-            return struct ? match : receiver + prefix + ' ';
-        }
-    );
-    const masked = excludeFieldArguments(source)
+    const indices = extractionOffsets(roots, symbols);
+    const masked = excludeFieldArguments(roots)
         .replace(/\bgoto\s+\w+\b/gi, (label) => ' '.repeat(label.length))
         .replace(
             /^(\s*activate(?:\s*\/[A-Za-z_]\w*)*\s+\w+)(\s*\.\s*\w+)/i,
@@ -80,11 +88,14 @@ export function referenceOffsets(
         .replace(/<[A-Za-z_]\w*>/g, (constant) => ' '.repeat(constant.length))
         .replace(/\b\w+\s*\.\s*\w+(?:\/init)?\b/gi, (field) => ' '.repeat(field.length));
     const { code, ignoredTokenStarts } = context.analyze(masked);
-    return Array.from(code.matchAll(/\b[A-Za-z_]\w*\b/g)).filter(
+    const tokens = Array.from(code.matchAll(/\b[A-Za-z_]\w*\b/g)).filter(
         ({ index, 0: name }) =>
             code[index - 1] !== '$' &&
             code[index - 1] !== '.' &&
             !ignoredTokenStarts.has(index) &&
             !/^\s*\(/.test(code.slice(index + name.length))
     );
+    return tokens
+        .map(({ 0: name, index: offset }) => ({ name, offset, extraction: indices.has(offset) }))
+        .filter(({ name, extraction }) => !extraction || !extractionFormat.test(name));
 }

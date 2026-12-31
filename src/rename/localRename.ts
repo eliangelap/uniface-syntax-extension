@@ -3,7 +3,7 @@ import { blockEndRegex, blockStartRegex, variableTypes } from '../regExpConstant
 import { StatementContextAnalyzer } from '../undeclaredVariables/statementContextAnalyzer';
 import { getLogicalProcCodeLines, type ILogicalProcLine } from '../util/logicalProcCode';
 
-import { referenceOffsets, reserved, statements } from './referenceOffsets';
+import { extractionFormat, referenceOffsets, reserved, statements } from './referenceOffsets';
 
 export class LocalRenameError extends Error {}
 
@@ -38,7 +38,7 @@ function parseDeclaration(code: string, line: number, parameter: boolean) {
         if (!identifier.test(name)) {
             throw new LocalRenameError('Invalid local declaration.');
         }
-        return { name, dataType, line, offset: start + token.index };
+        return { name, dataType, line, offset: start + token.index, extraction: false };
     });
 }
 
@@ -129,16 +129,11 @@ function collectOccurrences(
         }
         const entries = declarationLines.get(index);
         const declaration = entries !== undefined;
-        const tokens =
-            entries ??
-            referenceOffsets(logical.code, context, symbols, logical.text).map((token) => ({
-                name: token[0],
-                offset: token.index,
-            }));
-        for (const { name, offset } of tokens) {
+        const tokens = entries ?? referenceOffsets(logical.code, context, symbols, logical.text);
+        for (const { name, offset, extraction } of tokens) {
             if (names.has(name.toLowerCase())) {
                 const parts = physicalParts(logical, offset, name.length, base);
-                occurrences.push({ name, parts, declaration, index });
+                occurrences.push({ name, parts, declaration, index, extraction });
             }
         }
     }
@@ -180,6 +175,11 @@ export function validateLocalName(result: ReturnType<typeof resolveLocalRename>,
     const key = newName.toLowerCase();
     if (!identifier.test(newName) || reserved.has(key)) {
         throw new LocalRenameError('Invalid or reserved ProcScript identifier.');
+    }
+    if (extractionFormat.test(newName) && result.occurrences.some((o) => o.extraction)) {
+        throw new LocalRenameError(
+            'This name would turn a local reference into an extraction format.'
+        );
     }
     if (
         key !== result.target.name.toLowerCase() &&

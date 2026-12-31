@@ -292,7 +292,7 @@ suite('Native local rename', () => {
         ].join('\n');
         const doc = await open(content);
         const pos = new vscode.Position(2, 9);
-        for (const name of ['_start', 'a'.repeat(33), 'VOTHER', 'vText']) {
+        for (const name of ['_start', 'a'.repeat(33), 'VOTHER', 'vText', 'D', 'd']) {
             await assert.rejects(async () =>
                 vscode.commands.executeCommand(rename, doc.uri, pos, name)
             );

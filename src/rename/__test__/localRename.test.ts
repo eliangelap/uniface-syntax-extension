@@ -270,4 +270,47 @@ suite('Local rename', () => {
             }
         }
     });
+
+    test('rejects format names only where they would change extraction semantics', () => {
+        const resolveIndex = (expression: string) =>
+            resolve(
+                [
+                    'entry demo',
+                    'variables',
+                    'numeric vStart',
+                    'string vText',
+                    'struct vItems',
+                    'endvariables',
+                    'return ' + expression,
+                    'end',
+                ],
+                2,
+                9
+            );
+        for (const expression of [
+            'vText[vStart]',
+            'vText[ vStart : 4]',
+            'vText[vStart,4]',
+            'field.ent[vStart:4]',
+            'vItems[vStart] + vText[vStart]',
+        ]) {
+            const result = resolveIndex(expression);
+            for (const name of ['D', 'd', 'Y', 'i']) {
+                assert.throws(() => validateLocalName(result, name), /extraction format/i);
+            }
+            validateLocalName(result, 'Z');
+            validateLocalName(result, 'Day');
+        }
+        for (const expression of [
+            'vItems[vStart]',
+            'vStart',
+            'vText[1:vStart]',
+            'vText[vStart + 1:4]',
+        ]) {
+            const result = resolveIndex(expression);
+            assert.strictEqual(result.occurrences.length, 2);
+            validateLocalName(result, 'D');
+            validateLocalName(result, 'd');
+        }
+    });
 });
