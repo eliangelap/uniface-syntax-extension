@@ -63,6 +63,7 @@ class UnifaceFormatter {
         let scannerState = createCodeScannerState();
 
         for (const line of this.lines) {
+            const startsInString = scannerState.stringDelimiter !== null;
             const scannerResult = getCodeOutsideStringsAndComments(line, scannerState);
             scannerState = getNextCodeScannerState(line, scannerResult);
 
@@ -75,10 +76,17 @@ class UnifaceFormatter {
                 continue;
             }
 
-            const trimmed = line.trim();
-
-            const isBlank = trimmed === '';
             const isContinuation = getLineContinuation(line, scannerResult) !== null;
+            if (startsInString && !scannerResult.isContinuedComment) {
+                // Leading whitespace belongs to the literal, even on its closing line.
+                this.formattedLines.push(line);
+                this.previousLineWasBlank = false;
+                this.updateContinuationState(isContinuation);
+                continue;
+            }
+
+            const trimmed = line.trim();
+            const isBlank = trimmed === '';
 
             if (this.handleBlankLine(isBlank)) {
                 continue;

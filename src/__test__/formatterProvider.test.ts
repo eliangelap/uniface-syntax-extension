@@ -8,13 +8,39 @@ const cancellationToken = {
 } as vscode.CancellationToken;
 
 suite('UnifaceFormatterProvider', () => {
-    for (const routine of ['operation', 'entry', 'function', 'trigger']) {
-        for (const { insertSpaces, tabSize, indent, eol } of [
-            { insertSpaces: true, tabSize: 4, indent: '    ', eol: '\n' },
-            { insertSpaces: true, tabSize: 2, indent: '  ', eol: '\r\n' },
-            { insertSpaces: false, tabSize: 4, indent: '\t', eol: '\n' },
-            { insertSpaces: false, tabSize: 2, indent: '\t', eol: '\r\n' },
+    const formattingCases = [
+        { insertSpaces: true, tabSize: 4, indent: '    ', eol: '\n' },
+        { insertSpaces: true, tabSize: 2, indent: '  ', eol: '\r\n' },
+        { insertSpaces: false, tabSize: 4, indent: '\t', eol: '\n' },
+        { insertSpaces: false, tabSize: 2, indent: '\t', eol: '\r\n' },
+    ];
+
+    for (const { insertSpaces, tabSize, indent, eol } of formattingCases) {
+        for (const content of [
+            ['#define TEXT"'],
+            ['function sample"'],
+            ['  end %\\', '  suffix"'],
+            ['\t#define X"'],
         ]) {
+            test(`preserves continued string ${JSON.stringify(content)} with ${JSON.stringify(indent)} and ${JSON.stringify(eol)}`, async () => {
+                const options = { insertSpaces, tabSize };
+                const expected = [
+                    'entry sample',
+                    `${indent}putmess "prefix%\\`,
+                    ...content,
+                    `${indent}return 0`,
+                    'end',
+                    '#define GLOBAL = 1',
+                ];
+                const formatted = await format(expected, eol, options);
+                assert.strictEqual(formatted, expected.join(eol));
+                assert.strictEqual(await format(formatted.split(eol), eol, options), formatted);
+            });
+        }
+    }
+
+    for (const routine of ['operation', 'entry', 'function', 'trigger']) {
+        for (const { insertSpaces, tabSize, indent, eol } of formattingCases) {
             test(`indents #define in ${routine} with ${JSON.stringify(indent)} and ${JSON.stringify(eol)}`, async () => {
                 const options = { insertSpaces, tabSize };
                 const label = '#define   LABEL  =  "a  b" ; note  ';
