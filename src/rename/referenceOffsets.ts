@@ -2,7 +2,6 @@ import { GetStatementList } from '../code/getStatementList.use.case';
 import { variableTypes } from '../regExpConstants';
 import type { DeclaredVariable } from '../code/getVariablesFromBlock.use.case';
 import { getNativeStatement } from '../code/statementDirections';
-import { ExtractionParameterValidator } from '../undeclaredVariables/extractionParameterValidator';
 import type { StatementContextAnalyzer } from '../undeclaredVariables/statementContextAnalyzer';
 
 export const statements = new Set(
@@ -61,9 +60,17 @@ export function referenceOffsets(
     const roots = line.replace(/->\s*\w+/g, (member, offset: number) =>
         /["']/.test(text.slice(offset, offset + member.length)) ? member : '#'.repeat(member.length)
     );
-    const source = roots.includes('[')
-        ? new ExtractionParameterValidator().validate(roots, symbols).code
-        : roots;
+    // Uniface gives single-letter extraction formats precedence over local names.
+    // Struct collection subscripts are ordinary expressions.
+    const source = roots.replace(
+        /(\$?\w+(?:\s*\.\s*\w+)?|\))(\s*\[\s*)([IFRYMDHNSTAWX])(?=\s*[:,\]])/gi,
+        (match, receiver: string, prefix: string) => {
+            const struct = symbols.some(
+                s => s.name.toLowerCase() === receiver.toLowerCase() && s.dataType.toLowerCase() === 'struct'
+            );
+            return struct ? match : receiver + prefix + ' ';
+        }
+    );
     const masked = excludeFieldArguments(source)
         .replace(/\bgoto\s+\w+\b/gi, (label) => ' '.repeat(label.length))
         .replace(

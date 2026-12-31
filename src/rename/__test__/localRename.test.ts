@@ -163,4 +163,20 @@ suite('Local rename', () => {
             assert.deepStrictEqual(result.occurrences.map(o => o.parts[0].line), [2, 4, 4, 4, 5]);
         }
     });
+
+    test('keeps local string indices but not date or numeric formats', () => {
+        const lines = [
+            'entry sample',
+            'variables',
+            'numeric vStart, D',
+            'string vText',
+            'endvariables',
+            'return vText[vStart:4] + vText[1,vStart] + vText[vStart]',
+            'return title.ent[(vStart + 1):vStart] + title.ent[D] + $date[D]',
+            'end',
+        ];
+        const result = resolve(lines, 5, 14);
+        assert.deepStrictEqual(result.occurrences.map(o => o.parts[0].line), [2, 5, 5, 5, 6, 6]);
+        assert.strictEqual(resolve(lines, 2, 16).occurrences.length, 1);
+    });
 });
