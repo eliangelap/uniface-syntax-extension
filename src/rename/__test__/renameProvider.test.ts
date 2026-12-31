@@ -277,6 +277,37 @@ suite('Native local rename', () => {
         );
     }
 
+    test('checks all variable blocks before creating edits', async () => {
+        const content = [
+            'entry demo',
+            'variables',
+            'numeric vStart',
+            'endvariables',
+            'variables',
+            'public handle SERVICE_SAMPLE vOther',
+            'string vText',
+            'endvariables',
+            'return vText[vStart:4]',
+            'end',
+        ].join('\n');
+        const doc = await open(content);
+        const pos = new vscode.Position(2, 9);
+        for (const name of ['_start', 'a'.repeat(33), 'VOTHER', 'vText']) {
+            await assert.rejects(async () =>
+                vscode.commands.executeCommand(rename, doc.uri, pos, name)
+            );
+        }
+        assert.strictEqual(doc.getText(), content);
+        const edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit>(
+            rename,
+            doc.uri,
+            pos,
+            'vOffset'
+        );
+        assert.ok(await vscode.workspace.applyEdit(edit));
+        assert.strictEqual(doc.getText(), content.replaceAll('vStart', 'vOffset'));
+    });
+
     test('rechecks the document after prepare and refuses newly ambiguous declarations', async () => {
         const doc = await open(original);
         const pos = new vscode.Position(5, 5);

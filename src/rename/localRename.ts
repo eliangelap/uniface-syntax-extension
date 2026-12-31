@@ -1,17 +1,46 @@
 import type { BlockCode } from '../code/getBlockAroundPosition.use.case';
-import { GetParametersFromBlock } from '../code/getParametersFromBlock.use.case';
-import { scanProcLines } from '../util/procCodeScanner';
-import {
-    type DeclaredVariable,
-    GetVariablesFromBlock,
-} from '../code/getVariablesFromBlock.use.case';
-import { blockEndRegex, blockStartRegex } from '../regExpConstants';
+import { blockEndRegex, blockStartRegex, variableTypes } from '../regExpConstants';
 import { StatementContextAnalyzer } from '../undeclaredVariables/statementContextAnalyzer';
 import { getLogicalProcCodeLines, type ILogicalProcLine } from '../util/logicalProcCode';
 
 import { referenceOffsets, reserved, statements } from './referenceOffsets';
 
 export class LocalRenameError extends Error {}
+
+const identifier = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
+const typedDeclaration = new RegExp(
+    String.raw`^\s*(${variableTypes.join('|')})\s+(\w+(?:\s*,\s*\w+)*)\s*$`,
+    'i'
+);
+const signedHandle = /^\s*(?:(?:public|partner)\s+)?(handle)\s+\w+(?:\s*,\s*\w+)*\s+(\w+)\s*$/i;
+const structParameter = /^\s*by(?:ref|val)\s+(struct)\s+(\w+)\s*$/i;
+
+function parseDeclaration(code: string, line: number, parameter: boolean) {
+    const direction = /\s*:\s*(?:in|out|inout)\s*$/i;
+    if (parameter && !direction.test(code)) {
+        throw new LocalRenameError('Ambiguous parameter direction.');
+    }
+    const body = parameter ? code.replace(direction, '') : code;
+    if (parameter && /^\s*(?:\w+\s+)?\$[a-z]\w{0,31}\$\s*$/i.test(body)) {
+        return [];
+    }
+    const match =
+        typedDeclaration.exec(body) ??
+        signedHandle.exec(body) ??
+        (parameter && structParameter.exec(body));
+    if (!match || (parameter && match[2].includes(','))) {
+        throw new LocalRenameError('Ambiguous local declaration.');
+    }
+    const [, dataType, names] = match;
+    const start = body.lastIndexOf(names);
+    return Array.from(names.matchAll(/\w+/g), (token) => {
+        const name = token[0];
+        if (!identifier.test(name)) {
+            throw new LocalRenameError('Invalid local declaration.');
+        }
+        return { name, dataType, line, offset: start + token.index };
+    });
+}
 
 function checkScope(lines: ILogicalProcLine[]) {
     if (
@@ -21,7 +50,9 @@ function checkScope(lines: ILogicalProcLine[]) {
         throw new LocalRenameError('Rename requires a complete ProcScript block.');
     }
     const sections = new Set<string>();
-    const declarationLines = new Set<number>();
+    const declarationLines = new Map<number, ReturnType<typeof parseDeclaration>>();
+    const names = new Set<string>();
+    let previous = '';
     let section = '';
     for (const [index, { code }] of lines.entries()) {
         if (
@@ -32,8 +63,12 @@ function checkScope(lines: ILogicalProcLine[]) {
             throw new LocalRenameError('Ambiguous ProcScript block boundary.');
         }
         const marker = code.trim().toLowerCase();
+        if (!marker) {
+            continue;
+        }
         if (marker === 'params' || marker === 'variables') {
-            if (section || sections.has(marker)) {
+            const consecutive = marker === 'variables' && previous === 'endvariables';
+            if (section || (sections.has(marker) && !consecutive)) {
                 throw new LocalRenameError('Ambiguous declaration section.');
             }
             sections.add(marker);
@@ -42,15 +77,27 @@ function checkScope(lines: ILogicalProcLine[]) {
             if (marker !== 'end' + section) {
                 throw new LocalRenameError('Mismatched declaration section.');
             }
+            if (previous === section) {
+                throw new LocalRenameError('Ambiguous empty declaration section.');
+            }
             section = '';
         } else if (section) {
-            declarationLines.add(index);
+            const parsed = parseDeclaration(code, index, section === 'params');
+            for (const symbol of parsed) {
+                const key = symbol.name.toLowerCase();
+                if (names.has(key)) {
+                    throw new LocalRenameError('Ambiguous duplicate declaration.');
+                }
+                names.add(key);
+            }
+            declarationLines.set(index, parsed);
         }
+        previous = marker;
     }
     if (section) {
         throw new LocalRenameError('Incomplete declaration section.');
     }
-    return declarationLines;
+    return { declarationLines, names };
 }
 
 function physicalParts(line: ILogicalProcLine, offset: number, length: number, base: number) {
@@ -64,23 +111,13 @@ function physicalParts(line: ILogicalProcLine, offset: number, length: number, b
         }));
 }
 
-function getDeclarations(lines: ILogicalProcLine[], block: BlockCode) {
-    const logical = { lines: lines.map(({ text }) => text), startLine: 0, text: block.text };
-    const scanned = scanProcLines(logical.lines);
-    return [
-        ...new GetVariablesFromBlock(() => scanned).execute(logical),
-        ...new GetParametersFromBlock(() => scanned).execute(logical),
-    ];
-}
-
 function collectOccurrences(
     lines: ILogicalProcLine[],
     base: number,
-    symbols: DeclaredVariable[],
+    { declarationLines, names }: ReturnType<typeof checkScope>,
     cancelled: () => boolean
 ) {
-    const declarations = checkScope(lines);
-    const names = new Set(symbols.map(({ name }) => name.toLowerCase()));
+    const symbols = Array.from(declarationLines.values()).flat();
     const context = new StatementContextAnalyzer(statements);
     const occurrences = [];
     for (const [index, logical] of lines.entries()) {
@@ -90,19 +127,22 @@ function collectOccurrences(
         if (index === 0 || index === lines.length - 1) {
             continue;
         }
-        const declaration = declarations.has(index);
-        const tokens = declaration
-            ? Array.from(logical.code.matchAll(/\b[A-Za-z_]\w*\b/g)).slice(1)
-            : referenceOffsets(logical.code, context, symbols, logical.text);
-        for (const token of tokens) {
-            const name = token[0];
-            if (names.has(name.toLowerCase()) && logical.code[token.index - 1] !== '$') {
-                const parts = physicalParts(logical, token.index, name.length, base);
+        const entries = declarationLines.get(index);
+        const declaration = entries !== undefined;
+        const tokens =
+            entries ??
+            referenceOffsets(logical.code, context, symbols, logical.text).map((token) => ({
+                name: token[0],
+                offset: token.index,
+            }));
+        for (const { name, offset } of tokens) {
+            if (names.has(name.toLowerCase())) {
+                const parts = physicalParts(logical, offset, name.length, base);
                 occurrences.push({ name, parts, declaration, index });
             }
         }
     }
-    return occurrences;
+    return { occurrences, symbols };
 }
 
 export function resolveLocalRename(
@@ -111,8 +151,12 @@ export function resolveLocalRename(
     cancelled: () => boolean
 ) {
     const lines = getLogicalProcCodeLines(block.lines, { includeInterpolations: true });
-    const declarations = getDeclarations(lines, block);
-    const candidates = collectOccurrences(lines, block.startLine, declarations, cancelled);
+    const { occurrences: candidates, symbols: declarations } = collectOccurrences(
+        lines,
+        block.startLine,
+        checkScope(lines),
+        cancelled
+    );
     const target = candidates.find(({ parts }) =>
         parts.some(
             ({ line, start, end }) =>
@@ -134,7 +178,7 @@ export function resolveLocalRename(
 
 export function validateLocalName(result: ReturnType<typeof resolveLocalRename>, newName: string) {
     const key = newName.toLowerCase();
-    if (!/^[A-Za-z_]\w*$/.test(newName) || reserved.has(key)) {
+    if (!identifier.test(newName) || reserved.has(key)) {
         throw new LocalRenameError('Invalid or reserved ProcScript identifier.');
     }
     if (

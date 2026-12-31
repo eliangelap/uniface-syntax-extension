@@ -158,9 +158,17 @@ suite('Local rename', () => {
             '#',
             'end',
         ];
-        for (const [line, character] of [[2, 7], [4, 11], [4, 21], [5, 19]]) {
+        for (const [line, character] of [
+            [2, 7],
+            [4, 11],
+            [4, 21],
+            [5, 19],
+        ]) {
             const result = resolve(lines, line, character);
-            assert.deepStrictEqual(result.occurrences.map(o => o.parts[0].line), [2, 4, 4, 4, 5]);
+            assert.deepStrictEqual(
+                result.occurrences.map((o) => o.parts[0].line),
+                [2, 4, 4, 4, 5]
+            );
         }
     });
 
@@ -176,7 +184,68 @@ suite('Local rename', () => {
             'end',
         ];
         const result = resolve(lines, 5, 14);
-        assert.deepStrictEqual(result.occurrences.map(o => o.parts[0].line), [2, 5, 5, 5, 6, 6]);
+        assert.deepStrictEqual(
+            result.occurrences.map((o) => o.parts[0].line),
+            [2, 5, 5, 5, 6, 6]
+        );
         assert.strictEqual(resolve(lines, 2, 16).occurrences.length, 1);
+    });
+
+    test('enforces ASCII name boundaries for variables and parameters', () => {
+        for (const lines of [
+            [...header, 'end'],
+            ['entry demo', 'params', 'string pA : in', 'endparams', 'end'],
+        ]) {
+            const result = resolve(lines);
+            validateLocalName(result, 'a');
+            validateLocalName(result, 'x'.repeat(32));
+            assert.throws(() => validateLocalName(result, '_vNew'));
+            assert.throws(() => validateLocalName(result, 'x'.repeat(33)));
+        }
+    });
+
+    test('uses exact declarations across consecutive blocks including signed handles', () => {
+        const lines = [
+            'operation demo',
+            'params',
+            'byRef struct pData : inout',
+            'endparams',
+            'variables',
+            'numeric vA',
+            'endvariables',
+            '; comment',
+            'variables',
+            'public handle SERVICE_SAMPLE vOther',
+            'partner handle vA, SECOND vService',
+            'endvariables',
+            'return vA + vOther',
+            'end',
+        ];
+        const result = resolve(lines, 5, 8);
+        assert.deepStrictEqual(
+            result.occurrences.map((o) => o.parts[0].line),
+            [5, 12]
+        );
+        for (const name of ['VOTHER', 'vService', 'pData']) {
+            assert.throws(() => validateLocalName(result, name), /declared/);
+        }
+        assert.strictEqual(resolve(lines, 12, 13).occurrences.length, 2);
+        assert.throws(() => resolve(lines, 10, 16));
+        for (const bad of ['unknown vHidden', 'numeric a, ???', 'string VA', 'variables']) {
+            assert.throws(() =>
+                resolve(
+                    lines.map((s, i) => (i === 9 ? bad : s)),
+                    5,
+                    8
+                )
+            );
+        }
+        assert.throws(() =>
+            resolve(
+                lines.map((s, i) => (i === 7 ? 'message vA' : s)),
+                5,
+                8
+            )
+        );
     });
 });
